@@ -19,6 +19,7 @@ import com.google.transit.realtime.GtfsRealtime;
 import org.onebusaway.realtime.api.TimepointPredictionRecord;
 import org.onebusaway.transit_data.model.VehicleStatusBean;
 import org.onebusaway.transit_data.model.trip_mods.TripModificationDiff;
+import org.onebusaway.transit_data.model.trips.CancelledTripBean;
 import org.onebusaway.transit_data.model.trips.TripBean;
 
 import java.time.LocalDate;
@@ -35,5 +36,10 @@ public interface TripUpdateFeedBuilder {
     GtfsRealtime.TripUpdate.Builder makeTripUpdate(TripBean trip, VehicleStatusBean vehicle,
                                                    Collection<TimepointPredictionRecord> records);
 
-    GtfsRealtime.TripUpdate.Builder makeCanceledTrip(TripBean trip);
+    /**
+     * A CANCELED trip update whose start_date is the cancelled trip's own service date (today when the
+     * bean has none). Consumers identify a trip by trip_id and start_date, so the date must be the
+     * trip's, not the day the feed is built.
+     */
+    GtfsRealtime.TripUpdate.Builder makeCanceledTrip(TripBean trip, CancelledTripBean cancelled);
 }
