@@ -17,6 +17,8 @@ export OBA_DEADBAND_MAX_AGE_SEC=30
 export OBA_RMQ_STREAM_NAME=nyct.bus.fused-gps
 
 export OBA_ARCHIVER_S3_PREFIX=v4-fused-gps
+# Inference archive prefix; without it this host's hours land in oba-nyc-prod's bare prefix.
+export OBA_INF_ARCHIVER_S3_PREFIX=oba-ec2-inference/v4-fused-gps
 
 # The publisher belongs to oba-nyc-prod alone (it holds the allowlisted Elastic IP).
 export OBA_CSPUB_ENABLED=0
