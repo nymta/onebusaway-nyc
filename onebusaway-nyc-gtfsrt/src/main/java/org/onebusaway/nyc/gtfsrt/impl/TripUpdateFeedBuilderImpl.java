@@ -127,25 +127,21 @@ public class  TripUpdateFeedBuilderImpl implements TripUpdateFeedBuilder {
 
     @Override
     public GtfsRealtime.TripUpdate.Builder makeCanceledTrip(TripBean trip, CancelledTripBean cancelled) {
-        Long serviceDate = serviceDateOf(cancelled);
         TripStatusBean status = new TripStatusBean();
-        status.setServiceDate(serviceDate != null ? serviceDate : System.currentTimeMillis());
+        status.setServiceDate(serviceDateOf(cancelled));
         return GtfsRealtimeLibrary.makeCanceledTrip(trip, status, null);
     }
 
-    /**
-     * The bean's yyyy-MM-dd service date as epoch ms at local midnight, the zone the library formats
-     * start_date in; null when absent or unparseable.
-     */
-    static Long serviceDateOf(CancelledTripBean cancelled) {
-        if (cancelled == null || cancelled.getServiceDate() == null || cancelled.getServiceDate().isEmpty()) {
-            return null;
+    /** The bean's yyyy-MM-dd service date as epoch ms at local midnight; now if it is missing or does not parse. */
+    private static long serviceDateOf(CancelledTripBean cancelled) {
+        if (cancelled.getServiceDate() != null) {
+            try {
+                return LocalDate.parse(cancelled.getServiceDate()).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli();
+            } catch (DateTimeParseException e) {
+                // use now
+            }
         }
-        try {
-            return LocalDate.parse(cancelled.getServiceDate()).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli();
-        } catch (DateTimeParseException e) {
-            return null;
-        }
+        return System.currentTimeMillis();
     }
 
     // see appmods GtfsRealtimeTripLibrary:870

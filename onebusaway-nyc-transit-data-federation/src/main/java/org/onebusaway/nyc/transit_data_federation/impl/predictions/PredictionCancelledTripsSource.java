@@ -1,3 +1,19 @@
+/**
+ * Copyright (C) 2011 Metropolitan Transportation Authority
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *         http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 package org.onebusaway.nyc.transit_data_federation.impl.predictions;
 
 import java.time.LocalDate;
@@ -28,18 +44,13 @@ import com.google.transit.realtime.GtfsRealtime.TripDescriptor;
 import com.google.transit.realtime.GtfsRealtime.TripUpdate;
 
 /**
- * Feeds the TDS cancelled-trip service from the predictions queue, in place of the CAPI poller.
- *
- * Besides predictions, the predictions engine publishes FULL_DATASET messages of bare CANCELED trip
- * updates (trip, route, direction, start date; no vehicle, no stop times). Each message is the whole
- * cancelled set at that moment and replaces the service's map, an empty message included, so a trip
- * no longer cancelled drops out. When no message arrives within the time-to-live
- * (tds.predictionCancelTtlSeconds, default 90) the set is cleared, so a stopped producer
- * cannot leave trips cancelled.
- *
- * The inference engine's own cancelled-trip cache is deliberately not fed: inference keeps matching
- * buses to a cancelled trip, which is how the predictions engine learns that a bus showed up for it.
- * While tds.enableCapi is true the CAPI poller owns the set and this source does nothing.
+ * Feeds the TDS cancelled-trip service from the predictions queue, in place of the CAPI poller. The
+ * predictions engine publishes FULL_DATASET messages of bare CANCELED trip updates (no vehicle, no stop
+ * times), each the whole cancelled set, so each one, empty included, replaces the service's map. With
+ * no message for tds.predictionCancelTtlSeconds (90) the set is cleared, so a stopped producer cannot
+ * leave trips cancelled. The inference engine's own cancelled-trip cache is deliberately not fed:
+ * inference must keep matching buses to a cancelled trip, which is how the predictions engine sees a
+ * bus show up for it. While tds.enableCapi is true the CAPI poller owns the set and this does nothing.
  */
 public class PredictionCancelledTripsSource {
 
@@ -78,7 +89,7 @@ public class PredictionCancelledTripsSource {
 				: "active (ttl " + ttlMs() / 1000 + " s)"));
 	}
 
-	/** The timer's expiry check. It catches and logs everything: an exception escaping a scheduled task silently stops all later runs. */
+	/** Catches everything: an exception escaping a scheduled task silently stops all later runs. */
 	void expireTick() {
 		try {
 			expireIfStale(System.currentTimeMillis());
@@ -95,9 +106,8 @@ public class PredictionCancelledTripsSource {
 	}
 
 	/**
-	 * True for a message that carries the cancelled set, the only messages the engine marks
-	 * FULL_DATASET. The field must be set explicitly: unset, it also reads as FULL_DATASET (the
-	 * protobuf default).
+	 * True for the cancelled-set messages, the only ones the engine marks FULL_DATASET. The field must
+	 * be set: unset, it also reads as FULL_DATASET (the protobuf default).
 	 */
 	public static boolean isCancellationMessage(FeedMessage message) {
 		return message.hasHeader() && message.getHeader().hasIncrementality()
@@ -109,13 +119,10 @@ public class PredictionCancelledTripsSource {
 		if (capiEnabled()) {
 			return; // CAPI owns the set; two writers would overwrite each other's map
 		}
-		// the service keeps this map as its live set and reads it from other threads, so it is concurrent, like the CAPI poller's
+		// concurrent: the service keeps this map as its live set and reads it from other threads
 		Map<AgencyAndId, CancelledTripBean> map = new ConcurrentHashMap<AgencyAndId, CancelledTripBean>();
 		for (FeedEntity entity : message.getEntityList()) {
-			if (!entity.hasTripUpdate()) {
-				continue;
-			}
-			TripUpdate tu = entity.getTripUpdate();
+			TripUpdate tu = entity.getTripUpdate(); // none: the default, SCHEDULED, is skipped below
 			TripDescriptor trip = tu.getTrip();
 			if (trip.getScheduleRelationship() != TripDescriptor.ScheduleRelationship.CANCELED || trip.getTripId().isEmpty()) {
 				continue;
@@ -131,11 +138,11 @@ public class PredictionCancelledTripsSource {
 				if (trip.hasStartDate()) {
 					bean.setServiceDate(isoDate(trip.getStartDate()));
 				}
-				// when this message was built, not when the trip was first cancelled
+				// when the message was built, not when the trip was first cancelled
 				bean.setTimestamp(tu.hasTimestamp() ? tu.getTimestamp() * 1000L : nowMs);
 				map.put(AgencyAndIdLibrary.convertFromString(trip.getTripId()), bean);
 			} catch (RuntimeException e) {
-				// an id without its agency: skip that trip, keep the rest of the set
+				// an id without its agency: skip the trip, keep the rest
 				_log.warn("cancelled trip " + trip.getTripId() + " skipped: " + e.getMessage());
 			}
 		}
@@ -147,7 +154,7 @@ public class PredictionCancelledTripsSource {
 		_size = map.size();
 	}
 
-	/** Drops the set when the producer has been silent longer than the time-to-live. */
+	/** Drops the set when the producer has been silent longer than the TTL. */
 	public synchronized void expireIfStale(long nowMs) {
 		if (_size > 0 && !capiEnabled() && nowMs - _lastUpdateMs > ttlMs()) {
 			_log.warn("no cancellation message for " + (nowMs - _lastUpdateMs) / 1000 + " s: dropping " + _size + " cancelled trips");

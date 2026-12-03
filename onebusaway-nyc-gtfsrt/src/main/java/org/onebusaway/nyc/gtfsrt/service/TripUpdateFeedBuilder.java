@@ -36,10 +36,6 @@ public interface TripUpdateFeedBuilder {
     GtfsRealtime.TripUpdate.Builder makeTripUpdate(TripBean trip, VehicleStatusBean vehicle,
                                                    Collection<TimepointPredictionRecord> records);
 
-    /**
-     * A CANCELED trip update whose start_date is the cancelled trip's own service date (today when the
-     * bean has none). Consumers identify a trip by trip_id and start_date, so the date must be the
-     * trip's, not the day the feed is built.
-     */
+    /** A CANCELED trip update whose start_date is the trip's own service date (today if the bean has none). */
     GtfsRealtime.TripUpdate.Builder makeCanceledTrip(TripBean trip, CancelledTripBean cancelled);
 }

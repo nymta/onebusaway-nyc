@@ -91,8 +91,7 @@
     </bean>
 
     <!-- Cancelled trips read from the predictions queue's FULL_DATASET messages; does nothing while tds.enableCapi is true -->
-    <bean id="cancelledTripsFromPredictions" class="org.onebusaway.nyc.transit_data_federation.impl.predictions.PredictionCancelledTripsSource">
-    </bean>
+    <bean id="cancelledTripsFromPredictions" class="org.onebusaway.nyc.transit_data_federation.impl.predictions.PredictionCancelledTripsSource" />
 
 <!--    <bean class="org.onebusaway.nyc.transit_data_federation.impl.nyc.NycRouteTypeService"/>-->
 

@@ -1,10 +1,25 @@
+/**
+ * Copyright (C) 2011 Metropolitan Transportation Authority
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *         http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 package org.onebusaway.nyc.transit_data_federation.impl.predictions;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.Matchers.any;
-import static org.mockito.Matchers.anyInt;
 import static org.mockito.Matchers.anyMap;
 import static org.mockito.Matchers.anyString;
 import static org.mockito.Mockito.mock;
@@ -50,11 +65,16 @@ public class PredictionCancelledTripsSourceTest {
     cancelled = mock(CancelledTripService.class);
     source = new PredictionCancelledTripsSource();
     source.setCancelledTripService(cancelled);
+    queue = queueFeeding(source);
+  }
+
+  private static QueuePredictionIntegrationServiceImpl queueFeeding(PredictionCancelledTripsSource src) {
     ConfigurationService config = mock(ConfigurationService.class);
     when(config.getConfigurationValueAsString(anyString(), anyString())).thenAnswer(AdditionalAnswers.returnsSecondArg());
-    queue = new QueuePredictionIntegrationServiceImpl();
-    queue.setConfigurationService(config);
-    queue.setCancelledTripsSource(source);
+    QueuePredictionIntegrationServiceImpl q = new QueuePredictionIntegrationServiceImpl();
+    q.setConfigurationService(config);
+    q.setCancelledTripsSource(src);
+    return q;
   }
 
   static FeedMessage cancellations(long ts, String... trips) {
@@ -82,9 +102,10 @@ public class PredictionCancelledTripsSourceTest {
   }
 
   @Test
-  public void aFullDatasetMessageReplacesTheCancelledSet() {
+  public void aCancelledTripIsHandedToTheServiceAsItsBean() {
     source.update(cancellations(T0, "MTA NYCT_T1", "MTA NYCT_T2"), T0);
     Map<AgencyAndId, CancelledTripBean> map = lastUpdate(1);
+    assertTrue("the service reads it from other threads", map instanceof ConcurrentHashMap);
     assertEquals(2, map.size());
     CancelledTripBean b = map.get(new AgencyAndId("MTA NYCT", "T1"));
     assertEquals("MTA NYCT_T1", b.getTrip());
@@ -92,14 +113,6 @@ public class PredictionCancelledTripsSourceTest {
     assertEquals("MTA NYCT_B11", b.getRouteId());
     assertEquals("2025-09-16", b.getServiceDate());
     assertEquals(T0 / 1000L * 1000L, b.getTimestamp());
-
-    source.update(cancellations(T0 + 15_000, "MTA NYCT_T2"), T0 + 15_000);
-    map = lastUpdate(2);
-    assertEquals(1, map.size());
-    assertFalse("T1 was un-cancelled by its absence", map.containsKey(new AgencyAndId("MTA NYCT", "T1")));
-
-    source.update(cancellations(T0 + 30_000), T0 + 30_000);
-    assertTrue("an empty full-dataset message clears everything", lastUpdate(3).isEmpty());
   }
 
   @Test
@@ -113,7 +126,7 @@ public class PredictionCancelledTripsSourceTest {
 
   @Test
   public void aMessageWithNoIncrementalityIsNotACancellationMessage() {
-    // an unset incrementality reads as FULL_DATASET (the protobuf default); only an explicit one marks the cancelled set
+    // unset incrementality reads as FULL_DATASET (the protobuf default); only an explicit one marks the cancelled set
     FeedMessage unset = FeedMessage.newBuilder().setHeader(FeedHeader.newBuilder().setGtfsRealtimeVersion("2.0").setTimestamp(T0)).build();
     assertFalse(PredictionCancelledTripsSource.isCancellationMessage(unset));
     assertFalse(PredictionCancelledTripsSource.isCancellationMessage(predictions(T0)));
@@ -126,17 +139,10 @@ public class PredictionCancelledTripsSourceTest {
     source.expireIfStale(T0 + 60_000);
     verify(cancelled, times(1)).updateCancelledTrips(anyMap());
     source.expireIfStale(T0 + 91_000);
-    assertTrue(lastUpdate(2).isEmpty());
+    Map<AgencyAndId, CancelledTripBean> dropped = lastUpdate(2);
+    assertTrue(dropped.isEmpty() && dropped instanceof ConcurrentHashMap);
     source.expireIfStale(T0 + 200_000);
     verify(cancelled, times(2)).updateCancelledTrips(anyMap()); // nothing left to drop
-  }
-
-  @Test
-  public void theServiceIsHandedConcurrentMaps() {
-    source.update(cancellations(T0, "MTA NYCT_T1"), T0);
-    assertTrue(lastUpdate(1) instanceof ConcurrentHashMap);
-    source.expireIfStale(T0 + 91_000);
-    assertTrue(lastUpdate(2) instanceof ConcurrentHashMap);
   }
 
   @Test
@@ -153,7 +159,6 @@ public class PredictionCancelledTripsSourceTest {
   public void standsAsideWhileCapiIsEnabled() {
     ConfigurationService config = mock(ConfigurationService.class);
     when(config.getConfigurationValueAsBoolean("tds.enableCapi", Boolean.FALSE)).thenReturn(Boolean.TRUE);
-    when(config.getConfigurationValueAsInteger(anyString(), anyInt())).thenAnswer(AdditionalAnswers.returnsSecondArg());
     source.setConfigurationService(config);
     queue.processResult(cancellations(T0, "MTA NYCT_T1"));
     source.expireIfStale(T0 + 200_000);
@@ -165,21 +170,9 @@ public class PredictionCancelledTripsSourceTest {
   }
 
   @Test
-  public void theQueueRoutesCancellationMessagesAndIgnoresPredictionsHeaders() {
-    queue.processResult(cancellations(T0, "MTA NYCT_T1"));
-    assertEquals(1, lastUpdate(1).size());
-    assertFalse(PredictionCancelledTripsSource.isCancellationMessage(predictions(T0)));
-    assertTrue(PredictionCancelledTripsSource.isCancellationMessage(cancellations(T0)));
-  }
-
-  @Test
   public void anUnwiredQueueDropsCancellationMessages() {
-    QueuePredictionIntegrationServiceImpl unwired = new QueuePredictionIntegrationServiceImpl();
-    ConfigurationService config = mock(ConfigurationService.class);
-    when(config.getConfigurationValueAsString(anyString(), anyString())).thenAnswer(AdditionalAnswers.returnsSecondArg());
-    unwired.setConfigurationService(config);
     // it has no transit data service either, so the call throws if the message reaches the prediction path
-    unwired.processResult(cancellations(T0, "MTA NYCT_T1"));
+    queueFeeding(null).processResult(cancellations(T0, "MTA NYCT_T1"));
   }
 
   @Test
@@ -200,11 +193,7 @@ public class PredictionCancelledTripsSourceTest {
     CancelledTripServiceImpl real = new CancelledTripServiceImpl();
     PredictionCancelledTripsSource src = new PredictionCancelledTripsSource();
     src.setCancelledTripService(real);
-    QueuePredictionIntegrationServiceImpl q = new QueuePredictionIntegrationServiceImpl();
-    ConfigurationService config = mock(ConfigurationService.class);
-    when(config.getConfigurationValueAsString(anyString(), anyString())).thenAnswer(AdditionalAnswers.returnsSecondArg());
-    q.setConfigurationService(config);
-    q.setCancelledTripsSource(src);
+    QueuePredictionIntegrationServiceImpl q = queueFeeding(src);
 
     q.processResult(cancellations(T0, "MTA NYCT_T1", "MTA NYCT_T2"));
     assertTrue(real.isTripCancelled("MTA NYCT_T1"));
@@ -214,9 +203,6 @@ public class PredictionCancelledTripsSourceTest {
     q.processResult(cancellations(T0 + 15_000, "MTA NYCT_T2"));
     assertFalse("un-cancelled by absence from the next message", real.isTripCancelled("MTA NYCT_T1"));
     assertTrue(real.isTripCancelled("MTA NYCT_T2"));
-
-    q.processResult(predictions(T0 + 20_000));
-    assertTrue("a predictions message leaves the set alone", real.isTripCancelled("MTA NYCT_T2"));
 
     q.processResult(cancellations(T0 + 30_000));
     assertTrue(real.getAllCancelledTrips().getList().isEmpty());
