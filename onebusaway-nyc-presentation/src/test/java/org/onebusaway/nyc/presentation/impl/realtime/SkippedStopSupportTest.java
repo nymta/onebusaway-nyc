@@ -136,7 +136,7 @@ public class SkippedStopSupportTest {
 
   @Test
   public void skippedStopsGetNoTimeAndAreMarkedCancelled() {
-    MonitoredVehicleJourney journey = journey(predictions("3"));
+    MonitoredVehicleJourney journey = journeyAt("3", predictions("3"));
 
     assertNull(journey.getMonitoredCall().getExpectedArrivalTime());
     assertNull(journey.getMonitoredCall().getExpectedDepartureTime());
@@ -154,6 +154,37 @@ public class SkippedStopSupportTest {
     SkippedStopSupport.removeSkippedOnwardCalls(journey);
     assertEquals("served stops are kept", 2, calls.size());
     assertEquals("4", calls.get(0).getStopPointRef().getValue());
+  }
+
+  @Test
+  public void vehicleMonitoringTakesTheNextServedStopAsMonitoredCall() {
+    assertEquals("nothing skipped", "3", monitoredStop(journey(predictions())));
+    assertEquals("4", monitoredStop(journey(predictions("3"))));
+    assertEquals("a run of skipped stops", "5", monitoredStop(journey(predictions("3", "4"))));
+    assertEquals("every stop left skipped", "3", monitoredStop(journey(predictions("3", "4", "5"))));
+
+    MonitoredVehicleJourney journey = journey(predictions("3"));
+    assertNotNull(journey.getMonitoredCall().getExpectedArrivalTime());
+    assertNull(journey.getMonitoredCall().getArrivalStatus());
+    SkippedStopSupport.removeSkippedOnwardCalls(journey);
+    assertEquals("4", journey.getOnwardCalls().getOnwardCall().get(0).getStopPointRef().getValue());
+  }
+
+  @Test
+  public void nextServedStopIsAheadOfTheBusOnATripThatVisitsAStopTwice() {
+    // stops 3, 2, 3, 4: the bus is past the first two, and stop 3 is skipped
+    BlockTripBean loop = new BlockTripBean();
+    loop.setTrip(trip);
+    loop.setDistanceAlongBlock(0);
+    List<BlockStopTimeBean> stops = blockStopTimes();
+    stops.remove(4);
+    stops.get(0).getStopTime().getStop().setId("3");
+    stops.get(1).getStopTime().getStop().setId("2");
+    loop.setBlockStopTimes(stops);
+
+    StopBean served = SkippedStopSupport.nextServedStop(status, TRIP_ID, Collections.singletonList(loop), predictions("3"));
+
+    assertEquals("not stop 2, which the bus has passed", "4", served.getId());
   }
 
   @Test
@@ -219,7 +250,21 @@ public class SkippedStopSupportTest {
   }
 
   private MonitoredVehicleJourney journey(Map<String, SiriSupportPredictionTimepointRecord> predictions) {
-    return mvjService.makeMonitoredVehicleJourney(trip, status, null, predictions,
+    return journeyAt(null, predictions);
+  }
+
+  private static String monitoredStop(MonitoredVehicleJourney journey) {
+    return journey.getMonitoredCall().getStopPointRef().getValue();
+  }
+
+  /** With the given stop as the monitored call; null for the vehicle's next stop. */
+  private MonitoredVehicleJourney journeyAt(String stopId, Map<String, SiriSupportPredictionTimepointRecord> predictions) {
+    StopBean stop = null;
+    if (stopId != null) {
+      stop = new StopBean();
+      stop.setId(stopId);
+    }
+    return mvjService.makeMonitoredVehicleJourney(trip, status, stop, predictions,
             OnwardCallsMode.VEHICLE_MONITORING, Integer.MAX_VALUE, now, false, false, false, new HashSet<>());
   }
 

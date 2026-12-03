@@ -156,7 +156,8 @@ public final class SiriSupportV2 {
 				.getTrips();
 
 		if (monitoredCallStopBean == null) {
-			monitoredCallStopBean = currentVehicleTripStatus.getNextStop();
+			monitoredCallStopBean = SkippedStopSupport.nextServedStop(currentVehicleTripStatus,
+					framedJourneyTripBean.getId(), blockTrips, stopIdToPredictionRecordMap);
 		}
 
 		/**********************************************/
