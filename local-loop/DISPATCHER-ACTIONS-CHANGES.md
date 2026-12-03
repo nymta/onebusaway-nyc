@@ -8,20 +8,20 @@ and its live test instance. Status, measurements, blockers and the end-to-end te
 `replay/docs/DISPATCHER-ACTIONS-STATUS.md` (start there), `-PLAYBOOK.md` (design, fix numbers F*),
 `-EVIDENCE.md` (numbers), `-REVIEW-PACKET.md` (what the reviewers of this change asked for, the PR and ticket text).
 
-Branch `timothy/dispatcher-actions`; no PR is open. On top of `ds/ec2-deploy` it holds three commits: the OBA changes
-(the 21 files in the table below that are outside `local-loop/`), the `local-loop/` tooling (the archivers, the shadow
-installer, the live instance's config) and the `local-loop/` docs. The branch is deployed on one test instance,
+Branch `timothy/dispatcher-actions` (pushed); no PR is open. On top of `ds/ec2-deploy` it holds the OBA changes
+(the files in the table below that are outside `local-loop/`, plus the two recorded-stream tests), the `local-loop/`
+tooling (the archivers, the shadow installer, the live instance's config) and the `local-loop/` docs. The branch is deployed on one test instance,
 `oba-nyc-dispatcher` (live since 2026-11-18; `ec2/dispatcher/README.md`), where the TDS and GTFS-RT changes have been
 checked against the engine's decisions; the instance has no SIRI webapp, so the SIRI changes have unit tests only.
 
 **The PR.** The branch is built on `ds/ec2-deploy`, so it cannot be the PR itself. The review branch
-`timothy/dispatcher-actions-pr` is cut from CamSys's `develop` (`camsys/onebusaway-nyc`, version 2.47.7; our fork's
-`develop` is 23 commits behind it until synced) and holds 19 of the 21 files outside `local-loop/` (14 production, 5
-test) as one commit (predictions repo, REVIEW-PACKET §1). The two it leaves out are the recorded-stream tests
+`timothy/dispatcher-actions-pr` (pushed) is on CamSys's current `develop` (`camsys/onebusaway-nyc`, version 2.47.7,
+`35e9ebb3d`; our fork's `develop` is 25 commits behind it until synced) and holds the change's 20 files (15 production, 5
+test) as three commits (predictions repo, REVIEW-PACKET §1). The two it leaves out are the recorded-stream tests
 (`RecordedCancellationFeedTest`, `RecordedEmptyEntityTest`): they need a recording that is not in the repo, so they
-stay on this branch as tools; it is local until pushed. CamSys's `develop` moved to
-mockito-core 5, so on the review branch the new tests import `org.mockito.ArgumentMatchers` where this branch imports
-`org.mockito.Matchers`; nothing else differs. Recut it after any change to those files here. CamSys's pull request
+stay on this branch as tools. The production Java of the change is the same on both branches. CamSys's `develop` moved to
+mockito-core 5, so on the review branch the new tests import `org.mockito.ArgumentMatchers` (and `nullable`) where this
+branch imports `org.mockito.Matchers` (and `any`); nothing else differs. Recut it after any change to those files here. CamSys's pull request
 template (`.github/pull_request_template.md` on their `develop`) wants the branch and the PR title named after the
 ticket, so the branch is renamed once a ticket exists.
 
@@ -29,7 +29,7 @@ ticket, so the branch is renamed once a ticket exists.
 
 | File | Change | Fix |
 |---|---|---|
-| `onebusaway-nyc-transit-data-federation/…/impl/predictions/PredictionCancelledTripsSource.java` (new) | Replaces the cancelled-trip service's map with each `FULL_DATASET` message's `CANCELED` entities (an empty message empties it); drops the set after `tds.predictionCancelTtlSeconds` of silence; does nothing while `tds.enableCapi` is true. Hands the service a `ConcurrentHashMap`, as CAPI does; the expiry task logs and survives an exception | F13 |
+| `onebusaway-nyc-transit-data-federation/…/impl/predictions/PredictionCancelledTripsSource.java` (new) | Replaces the cancelled-trip service's map with each `FULL_DATASET` message's `CANCELED` entities (an empty message empties it); drops the set after 90 s of silence (a constant), checked every 15 s on the webapp's existing `taskScheduler`, as the CAPI poller is; does nothing while `tds.enableCapi` is true. Hands the service a `ConcurrentHashMap`, as CAPI does | F13 |
 | `…/impl/predictions/QueuePredictionIntegrationServiceImpl.java` | Hands every `FULL_DATASET` message to that source and returns (it carries no predictions); a `SKIPPED` stop-time update becomes a prediction record with `ScheduleRelationship.SKIPPED` and no times (the unset protobuf times would read as 1970) | F13, F9 |
 | `onebusaway-nyc-transit-data-federation-webapp/…/data-sources.xml`, `onebusaway-nyc-gtfsrt-webapp/…/data-sources.xml` | `cancelledTripsFromPredictions` bean added beside the existing `CancelledTripHttpListenerTask`; the listener stays and owns the set while `tds.enableCapi` is true | F13 |
 | `onebusaway-nyc-gtfsrt/…/service/TripUpdateFeedBuilder.java`, `…/impl/TripUpdateFeedBuilderImpl.java`, `…/impl/TripUpdateServiceImpl.java` | `makeCanceledTrip(TripBean, CancelledTripBean)`: the `CANCELED` entity's `start_date` is the cancelled trip's own service date (was the build day; today's when the bean has none); the service passes the bean through. The one-argument form, now unused, is removed | F6 |
@@ -38,7 +38,7 @@ ticket, so the branch is renamed once a ticket exists.
 | `…/impl/realtime/siri/SiriOnwardCallsBuilderServiceImpl.java`, `SiriMonitoredCallBuilderServiceImpl.java` | Use it when building SIRI v1 calls | F10 |
 | `…/impl/realtime/RealtimeServiceImpl.java` | Vehicle monitoring drops skipped onward calls; stop monitoring drops skipped onward calls and hides a visit whose own stop is skipped, unless `showCancelled` was asked for | F10 |
 | `onebusaway-nyc-webapp/…/api/siri/impl/SiriSupportV2.java`, `RealtimeServiceV2Impl.java` | The same for the SIRI v2 (`siri_2`) types | F10 |
-| Tests: `PredictionCancelledTripsSourceTest` (new), `QueuePredictionIntegrationServiceImplTest` (+2, +3 for F11), `RecordedEmptyEntityTest` (new, gated: F11), `TripUpdateServiceImplTest` (+2), `SkippedStopSupportTest` (new), `SiriSupportV2SkippedStopTest` (new, webapp; also drives stop monitoring through `RealtimeServiceV2Impl`), `RecordedCancellationFeedTest` (new, gated) | Unit tests per fix; the gated harness replays a recorded engine stream through the real source, cancelled-trip service and GTFS-RT builder and checks the `CANCELED` set mirrors every message and empties after the TTL | all |
+| Tests: `PredictionCancelledTripsSourceTest` (new), `QueuePredictionIntegrationServiceImplTest` (+1, +3 for F11), `RecordedEmptyEntityTest` (new, gated: F11), `TripUpdateServiceImplTest` (`testCancelled` also checks `start_date` and the seconds timestamp), `SkippedStopSupportTest` (new), `SiriSupportV2SkippedStopTest` (new, webapp; also drives stop monitoring through `RealtimeServiceV2Impl`), `RecordedCancellationFeedTest` (new, gated) | Unit tests per fix; the gated harness replays a recorded engine stream through the real source, cancelled-trip service and GTFS-RT builder and checks the `CANCELED` set mirrors every message and empties after the TTL | all |
 | `local-loop/ec2/opt-oba/run-snapshot-archiver.sh` (new), `local-loop/ec2/systemd/oba-{bustrek,yardtrek}-live-archiver.service` (new), `local-loop/ec2/iam/oba-yardtrek-live-read.json` (new) | Archiver for the two live snapshots (below) | tooling |
 | `local-loop/ec2/shadow/` (new) | Installer, launchers and units for the engine's shadow instance beside an instance's own webapp; its [README](ec2/shadow/README.md) | tooling |
 | `local-loop/ec2/dispatcher/` (new), `local-loop/ec2/env-local/oba-nyc-dispatcher.sh` (new), `local-loop/ec2/opt-oba/run-predictions.sh` | The live test instance: clone quarantine, install script, decision-log config and hourly sync, its identity; a per-instance flag and log-config hook in the predictions launcher (`OBA_PREDICTIONS_EXTRA_OPTS`, `OBA_PREDICTIONS_LOG4J`), inert elsewhere. Its [runbook](ec2/dispatcher/README.md) | tooling |
@@ -52,11 +52,12 @@ The `local-loop/` files are tooling and stay out of the PR.
 
 | Key | Where | Default | Meaning |
 |---|---|---|---|
-| `tds.predictionCancelTtlSeconds` | TDM config, read by `PredictionCancelledTripsSource` | 90 | drop the cancelled set when no `FULL_DATASET` message has arrived for this long; the check runs every 15 s, so the set goes 90–105 s after the last message |
 | `tds.enableCapi` | TDM config (existing) | false | while true the CAPI poller owns the set and the predictions source stands aside; both beans are wired. Turned off again, CAPI's last set is replaced by the next `FULL_DATASET` message; if the producer is silent, the first expiry tick (within 15 s) wipes it when the source held a set from before CAPI went on, otherwise it stays until a message arrives |
 | `showCancelled` | SIRI request parameter (existing) | false | when set on a stop monitoring request, skipped calls and visits are kept, marked `CANCELLED`, as cancelled trips are; vehicle monitoring always drops skipped calls |
 
-No new queue, port or host: the TDS reads the cancellation messages on the predictions queue it already
+No new setting, queue, port or host. The cancelled set is dropped 90 s after the last `FULL_DATASET` message (a constant;
+the check runs every 15 s, so the set goes 90–105 s after the last message).
+The TDS reads the cancellation messages on the predictions queue it already
 consumes. The inference engine's own cancelled-trip cache is deliberately never fed, so a bus is still
 inferred onto a cancelled trip; that sighting is the producer's un-cancel signal.
 
@@ -94,7 +95,9 @@ The harness output (`tds-spans.csv`, one row per cancelled trip instance with ca
 as the TDS saw them) is compared with the producer's `cancel-timeline.py` in the predictions repo; on the
 runs so far they match exactly.
 
-On the review branch (CamSys's `develop`), JDK 21 needs neither the add-opens nor `-Dlicense.skip`: `mvn -pl <the five
+On Java 11 the review branch passes `mvn clean verify` on the seven touched modules and the modules they need, license
+check and WARs included; this branch passes the same with `-Dlicense.skip=true` (its `local-loop/` files carry no header).
+On the review branch, JDK 21 needs neither the add-opens nor `-Dlicense.skip`: `mvn -pl <the five
 modules> test`. One of their tests, `RiderPageTimeFormatTest`, fails there on JDK 20 and later (the newer locale data
 puts a narrow no-break space before AM/PM) and passes with `-DargLine=-Djava.locale.providers=COMPAT`; their baseline
 is Java 11.
@@ -141,7 +144,7 @@ What each change prevents, for whoever reviews or trims the PR:
 | `SkippedStopSupport`, the SIRI v1 builders, `RealtimeServiceImpl` (F10) | a skipped record with no times still reaches SIRI and is rendered "now"; F9 alone is not enough for Bus Time | **required** with F9 |
 | `SiriSupportV2`, `RealtimeServiceV2Impl` (F10, SIRI v2) | the same for v2 clients | required if v2 is served to anyone |
 | `CANCELED` entity `timestamp` in seconds and `start_date` from the trip's service date (F6) | the entity is still emitted; its timestamp is 1,000x too large and its date is the build day, wrong for a trip cancelled after midnight; consumers keying on (trip_id, start_date) miss it | strongly advised, two small changes |
-| `tds.predictionCancelTtlSeconds` and the expiry thread | a silent producer leaves trips cancelled until the TDS restarts | advised; the default needs no config |
+| the 90 s expiry | a silent producer leaves trips cancelled until the TDS restarts | advised; the default needs no config |
 | the snapshot archivers, the shadow installer, the live instance's files | the replay tooling loses its live inputs; no rider effect | tooling |
 
 ## Not done
@@ -152,7 +155,6 @@ What each change prevents, for whoever reviews or trims the PR:
 
 - The PR against `develop` is not opened (see "The PR" above). F10 must ship with F9 (table above). F13 stands aside
   while `tds.enableCapi` is true, so the swap is a config decision at deploy time.
-- `tds.predictionCancelTtlSeconds` has no TDM default entry; the code default (90 s) applies.
 - The SIRI changes (F10) have not run in a deployed environment, and nothing has run in the OBA dev environment.
 
 Running from this branch: the whole OBA chain on `oba-nyc-dispatcher`; and on `oba-nyc-filtered`, feeding no OBA
