@@ -101,11 +101,9 @@ public final class SiriSupportV2 {
 	}
 
 	/*
-	 * Skipped stops, the SIRI v2 counterpart of SkippedStopSupport: a call whose prediction is SKIPPED
-	 * gets no expected times and is marked CANCELLED. The realtime service drops skipped onward calls,
-	 * and stop monitoring also hides a visit whose monitored call is skipped; a stop monitoring request
-	 * with showCancelled keeps both. v2 marks a cancelled trip on the journey, never on its calls, so a
-	 * CANCELLED call always means a skipped stop.
+	 * Skipped stops, as SkippedStopSupport does for v1: a SKIPPED call gets no expected times and is
+	 * marked CANCELLED. v2 marks a cancelled trip on the journey, never on its calls, so a CANCELLED
+	 * call always means a skipped stop.
 	 */
 	private static void markSkipped(OnwardCallStructure call) {
 		call.setArrivalStatus(CallStatusEnumeration.CANCELLED);
@@ -118,13 +116,12 @@ public final class SiriSupportV2 {
 	}
 
 	public static boolean hasSkippedMonitoredCall(MonitoredVehicleJourneyStructure journey) {
-		return journey != null
-				&& journey.getMonitoredCall() != null
+		return journey.getMonitoredCall() != null
 				&& journey.getMonitoredCall().getArrivalStatus() == CallStatusEnumeration.CANCELLED;
 	}
 
 	public static void removeSkippedOnwardCalls(MonitoredVehicleJourneyStructure journey) {
-		if (journey == null || journey.getOnwardCalls() == null) {
+		if (journey.getOnwardCalls() == null) {
 			return;
 		}
 		journey.getOnwardCalls().getOnwardCall()

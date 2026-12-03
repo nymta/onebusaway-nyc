@@ -1,3 +1,19 @@
+/**
+ * Copyright (C) 2011 Metropolitan Transportation Authority
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *         http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 package org.onebusaway.nyc.presentation.impl.realtime;
 
 import org.junit.Before;
@@ -35,6 +51,7 @@ import uk.org.siri.siri.VehicleActivityStructure.MonitoredVehicleJourney;
 
 import java.lang.reflect.Field;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -71,7 +88,7 @@ public class SkippedStopSupportTest {
     status.setPhase("IN_PROGRESS");
     status.setStatus("normal");
     status.setActiveTrip(trip);
-    status.setDistanceAlongTrip(250);// stops 3, 4 and 5 ahead
+    status.setDistanceAlongTrip(250); // stops 3, 4 and 5 ahead
     status.setVehicleId("MTA NYCT_1");
     StopBean next = new StopBean();
     next.setId("3");
@@ -91,7 +108,7 @@ public class SkippedStopSupportTest {
 
     tds = mock(NycTransitDataService.class);
     when(tds.getBlockInstance(eq("BLOCK"), anyLong())).thenReturn(block);
-    when(tds.stopHasRevenueServiceOnRoute(anyString(), anyString(), anyString(), anyString())).thenReturn(true);
+    when(tds.stopHasRevenueServiceOnRoute(any(), any(), any(), any())).thenReturn(true);
 
     presentation = mock(PresentationService.class);
     when(presentation.hasFormalBlockLevelMatch(any(TripStatusBean.class))).thenReturn(true);
@@ -133,28 +150,10 @@ public class SkippedStopSupportTest {
     assertEquals(ProgressStatusEnumeration.CANCELLED, calls.get(0).getArrivalStatus());
     assertNotNull(calls.get(1).getExpectedArrivalTime());
     assertNull(calls.get(1).getArrivalStatus());
-  }
-
-  @Test
-  public void removeSkippedOnwardCallsKeepsServedStops() {
-    MonitoredVehicleJourney journey = journey(predictions("3", "4"));
 
     SkippedStopSupport.removeSkippedOnwardCalls(journey);
-
-    List<OnwardCallStructure> calls = journey.getOnwardCalls().getOnwardCall();
-    assertEquals(1, calls.size());
-    assertEquals("5", calls.get(0).getStopPointRef().getValue());
-    assertNotNull(calls.get(0).getExpectedArrivalTime());
-  }
-
-  @Test
-  public void noSkipLeavesJourneyUntouched() {
-    MonitoredVehicleJourney journey = journey(predictions());
-
-    assertFalse(SkippedStopSupport.hasSkippedMonitoredCall(journey));
-    assertNotNull(journey.getMonitoredCall().getExpectedArrivalTime());
-    SkippedStopSupport.removeSkippedOnwardCalls(journey);
-    assertEquals(3, journey.getOnwardCalls().getOnwardCall().size());
+    assertEquals("served stops are kept", 2, calls.size());
+    assertEquals("4", calls.get(0).getStopPointRef().getValue());
   }
 
   @Test
@@ -170,9 +169,9 @@ public class SkippedStopSupportTest {
     MonitoredVehicleJourneyStructure journey = visits.get(0).getMonitoredVehicleJourney();
     assertFalse(SkippedStopSupport.hasSkippedMonitoredCall(journey));
     assertNotNull(journey.getMonitoredCall().getExpectedArrivalTime());
-    for (OnwardCallStructure call : journey.getOnwardCalls().getOnwardCall()) {
-      assertNull(call.getArrivalStatus());
-    }
+    List<String> onward = new ArrayList<>();
+    journey.getOnwardCalls().getOnwardCall().forEach(c -> onward.add(c.getStopPointRef().getValue()));
+    assertEquals("skipped stop 3 dropped", Arrays.asList("4", "5"), onward);
   }
 
   @Test

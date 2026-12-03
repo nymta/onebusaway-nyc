@@ -1,3 +1,19 @@
+/**
+ * Copyright (C) 2011 Metropolitan Transportation Authority
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *         http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 package org.onebusaway.nyc.presentation.impl.realtime;
 
 import uk.org.siri.siri.MonitoredCallStructure;
@@ -6,15 +22,12 @@ import uk.org.siri.siri.OnwardCallStructure;
 import uk.org.siri.siri.ProgressStatusEnumeration;
 
 /**
- * Stops the predictions feed marks SKIPPED: the bus will not serve them.
- * <p>
- * A skipped stop's prediction has no times, which the expected-time logic would show as "now". So
- * the call builders give a skipped call no expected times and mark it CANCELLED. Vehicle monitoring
- * then drops skipped onward calls. Stop monitoring drops them too and hides a visit whose own stop is
- * skipped; a stop monitoring request with showCancelled keeps both, still marked.
- * <p>
- * Without showCancelled nothing else marks a call CANCELLED, so the mark alone identifies a skipped
- * call. SiriSupportV2 does the same for SIRI v2.
+ * Stops the predictions feed marks SKIPPED, which the bus will not serve. A skipped stop has no
+ * predicted times, which would show as "now", so the call builders give it no expected times and mark
+ * it CANCELLED. Vehicle monitoring drops skipped onward calls; stop monitoring also hides a visit
+ * whose own stop is skipped. A stop monitoring request with showCancelled keeps both, still marked.
+ * Without showCancelled nothing else marks a call CANCELLED, so the mark identifies a skipped call.
+ * SiriSupportV2 does the same for SIRI v2.
  */
 public final class SkippedStopSupport {
 
@@ -22,9 +35,7 @@ public final class SkippedStopSupport {
     }
 
     public static boolean isSkipped(SiriSupportPredictionTimepointRecord prediction) {
-        return prediction != null
-                && prediction.getTimepointPredictionRecord() != null
-                && prediction.getTimepointPredictionRecord().isSkipped();
+        return prediction != null && prediction.getTimepointPredictionRecord().isSkipped();
     }
 
     public static void markSkipped(OnwardCallStructure call) {
@@ -37,16 +48,13 @@ public final class SkippedStopSupport {
         call.setDepartureStatus(ProgressStatusEnumeration.CANCELLED);
     }
 
-    /** True when the monitored call is marked skipped. Use only without showCancelled, which also marks cancelled trips. */
     public static boolean hasSkippedMonitoredCall(MonitoredVehicleJourneyStructure journey) {
-        return journey != null
-                && journey.getMonitoredCall() != null
+        return journey.getMonitoredCall() != null
                 && journey.getMonitoredCall().getArrivalStatus() == ProgressStatusEnumeration.CANCELLED;
     }
 
-    /** Removes the onward calls marked skipped. Use only without showCancelled (see the class comment). */
     public static void removeSkippedOnwardCalls(MonitoredVehicleJourneyStructure journey) {
-        if (journey == null || journey.getOnwardCalls() == null) {
+        if (journey.getOnwardCalls() == null) {
             return;
         }
         journey.getOnwardCalls().getOnwardCall()

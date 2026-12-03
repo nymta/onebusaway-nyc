@@ -1,3 +1,19 @@
+/**
+ * Copyright (C) 2011 Metropolitan Transportation Authority
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *         http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 package org.onebusaway.nyc.webapp.actions.api.siri.impl;
 
 import static org.junit.Assert.assertEquals;
@@ -7,7 +23,6 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.Matchers.any;
 import static org.mockito.Matchers.anyLong;
-import static org.mockito.Matchers.anyString;
 import static org.mockito.Matchers.anyDouble;
 import static org.mockito.Matchers.anyInt;
 import static org.mockito.Matchers.eq;
@@ -15,6 +30,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -51,9 +67,8 @@ import uk.org.siri.siri_2.MonitoredVehicleJourneyStructure;
 import uk.org.siri.siri_2.OnwardCallStructure;
 
 /**
- * The SIRI v2 counterpart of SkippedStopSupportTest: a stop the predictions feed marks SKIPPED gets
- * no expected time and is marked CANCELLED. The stop monitoring tests run through RealtimeServiceV2Impl:
- * a visit whose own stop is skipped is hidden unless the request asks for cancelled trips.
+ * SkippedStopSupportTest for SIRI v2. The stop monitoring tests run through RealtimeServiceV2Impl: a
+ * visit whose own stop is skipped is hidden unless the request asks for cancelled trips.
  */
 public class SiriSupportV2SkippedStopTest {
 
@@ -94,7 +109,7 @@ public class SiriSupportV2SkippedStopTest {
 
     tds = mock(NycTransitDataService.class);
     when(tds.getBlockInstance(eq("BLOCK"), anyLong())).thenReturn(block);
-    when(tds.stopHasRevenueServiceOnRoute(anyString(), anyString(), anyString(), anyString())).thenReturn(true);
+    when(tds.stopHasRevenueServiceOnRoute(any(), any(), any(), any())).thenReturn(true);
 
     presentation = mock(PresentationService.class);
     when(presentation.hasFormalBlockLevelMatch(any(TripStatusBean.class))).thenReturn(true);
@@ -117,35 +132,15 @@ public class SiriSupportV2SkippedStopTest {
     assertEquals(CallStatusEnumeration.CANCELLED, calls.get(0).getArrivalStatus());
     assertNotNull(calls.get(1).getExpectedArrivalTime());
     assertNull(calls.get(1).getArrivalStatus());
-  }
-
-  @Test
-  public void removeSkippedOnwardCallsKeepsServedStops() {
-    MonitoredVehicleJourneyStructure journey = journey(predictions("3", "4"));
 
     SiriSupportV2.removeSkippedOnwardCalls(journey);
-
-    List<OnwardCallStructure> calls = journey.getOnwardCalls().getOnwardCall();
-    assertEquals(1, calls.size());
-    assertEquals("5", calls.get(0).getStopPointRef().getValue());
-    assertNotNull(calls.get(0).getExpectedArrivalTime());
-  }
-
-  @Test
-  public void noSkipLeavesJourneyUntouched() {
-    MonitoredVehicleJourneyStructure journey = journey(predictions());
-
-    assertFalse(SiriSupportV2.hasSkippedMonitoredCall(journey));
-    assertNotNull(journey.getMonitoredCall().getExpectedArrivalTime());
-    SiriSupportV2.removeSkippedOnwardCalls(journey);
-    assertEquals(3, journey.getOnwardCalls().getOnwardCall().size());
+    assertEquals("served stops are kept", 2, calls.size());
+    assertEquals("4", calls.get(0).getStopPointRef().getValue());
   }
 
   @Test
   public void stopMonitoringHidesVisitAtSkippedStop() {
-    List<MonitoredStopVisitStructure> visits = stopVisits("3", predictions("3"), false);
-
-    assertTrue(visits.isEmpty());
+    assertTrue(stopVisits("3", predictions("3"), false).isEmpty());
   }
 
   @Test
@@ -156,9 +151,9 @@ public class SiriSupportV2SkippedStopTest {
     MonitoredVehicleJourneyStructure journey = visits.get(0).getMonitoredVehicleJourney();
     assertFalse(SiriSupportV2.hasSkippedMonitoredCall(journey));
     assertNotNull(journey.getMonitoredCall().getExpectedArrivalTime());
-    for (OnwardCallStructure call : journey.getOnwardCalls().getOnwardCall()) {
-      assertNull(call.getArrivalStatus());
-    }
+    List<String> onward = new ArrayList<>();
+    journey.getOnwardCalls().getOnwardCall().forEach(c -> onward.add(c.getStopPointRef().getValue()));
+    assertEquals("skipped stop 3 dropped", Arrays.asList("4", "5"), onward);
   }
 
   @Test

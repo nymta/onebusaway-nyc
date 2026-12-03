@@ -85,6 +85,7 @@ public class QueuePredictionIntegrationServiceImplTest {
     assertEquals(new AgencyAndId("1", "stop1"), record.getTimepointId());
     assertEquals(1, record.getStopSequence());
     assertEquals(1, record.getTimepointPredictedArrivalTime());
+    assertFalse(record.isSkipped());
   }
 
   @Test
@@ -122,11 +123,7 @@ public class QueuePredictionIntegrationServiceImplTest {
             .setStopId("1_stop1")
             .setStopSequence(1)
             .setScheduleRelationship(TripUpdate.StopTimeUpdate.ScheduleRelationship.SKIPPED));
-    FeedMessage msg = FeedMessage.newBuilder()
-            .addEntity(FeedEntity.newBuilder().setTripUpdate(tu).setId("trip1"))
-            .setHeader(FeedHeader.newBuilder().setGtfsRealtimeVersion("1.0").setTimestamp(1))
-            .build();
-    service.processResult(msg);
+    service.processResult(message(tu));
 
     Collection<TimepointPredictionRecord> records = service.getPredictionRecordsForVehicleAndTrip("vehicle1", "trip1");
     assertEquals(1, records.size());
@@ -135,17 +132,6 @@ public class QueuePredictionIntegrationServiceImplTest {
     assertEquals(-1, record.getTimepointPredictedArrivalTime());
     assertEquals(-1, record.getTimepointPredictedDepartureTime());
     assertTrue(service.getPredictionRecordsForVehicleAndTripByStopId("vehicle1", "trip1").get("1_stop1").isSkipped());
-  }
-
-  @Test
-  public void testScheduledStopIsNotSkipped() {
-    FeedMessage msg = FeedMessage.newBuilder()
-            .addEntity(FeedEntity.newBuilder().setTripUpdate(getTripUpdate("trip1", "stop1")).setId("trip1"))
-            .setHeader(FeedHeader.newBuilder().setGtfsRealtimeVersion("1.0").setTimestamp(1))
-            .build();
-    service.processResult(msg);
-
-    assertFalse(service.getPredictionRecordsForVehicleAndTrip("vehicle1", "trip1").iterator().next().isSkipped());
   }
 
   private static FeedMessage message(TripUpdate.Builder... updates) {
