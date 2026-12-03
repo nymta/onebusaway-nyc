@@ -118,7 +118,7 @@ public class SiriSupportV2SkippedStopTest {
 
   @Test
   public void skippedStopsGetNoTimeAndAreMarkedCancelled() {
-    MonitoredVehicleJourneyStructure journey = journey(predictions("3"));
+    MonitoredVehicleJourneyStructure journey = journeyAt("3", predictions("3"));
 
     assertNull(journey.getMonitoredCall().getExpectedArrivalTime());
     assertNull(journey.getMonitoredCall().getExpectedDepartureTime());
@@ -136,6 +136,20 @@ public class SiriSupportV2SkippedStopTest {
     SiriSupportV2.removeSkippedOnwardCalls(journey);
     assertEquals("served stops are kept", 2, calls.size());
     assertEquals("4", calls.get(0).getStopPointRef().getValue());
+  }
+
+  @Test
+  public void vehicleMonitoringTakesTheNextServedStopAsMonitoredCall() {
+    assertEquals("nothing skipped", "3", monitoredStop(journey(predictions())));
+    assertEquals("4", monitoredStop(journey(predictions("3"))));
+    assertEquals("a run of skipped stops", "5", monitoredStop(journey(predictions("3", "4"))));
+    assertEquals("every stop left skipped", "3", monitoredStop(journey(predictions("3", "4", "5"))));
+
+    MonitoredVehicleJourneyStructure journey = journey(predictions("3"));
+    assertNotNull(journey.getMonitoredCall().getExpectedArrivalTime());
+    assertNull(journey.getMonitoredCall().getArrivalStatus());
+    SiriSupportV2.removeSkippedOnwardCalls(journey);
+    assertEquals("4", journey.getOnwardCalls().getOnwardCall().get(0).getStopPointRef().getValue());
   }
 
   @Test
@@ -195,8 +209,23 @@ public class SiriSupportV2SkippedStopTest {
   }
 
   private MonitoredVehicleJourneyStructure journey(Map<String, SiriSupportPredictionTimepointRecord> predictions) {
+    return journeyAt(null, predictions);
+  }
+
+  private static String monitoredStop(MonitoredVehicleJourneyStructure journey) {
+    return journey.getMonitoredCall().getStopPointRef().getValue();
+  }
+
+  /** With the given stop as the monitored call; null for the vehicle's next stop. */
+  private MonitoredVehicleJourneyStructure journeyAt(String stopId,
+      Map<String, SiriSupportPredictionTimepointRecord> predictions) {
+    StopBean stop = null;
+    if (stopId != null) {
+      stop = new StopBean();
+      stop.setId(stopId);
+    }
     MonitoredVehicleJourneyStructure journey = new MonitoredVehicleJourneyStructure();
-    SiriSupportV2.fillMonitoredVehicleJourney(journey, trip, status, null, OnwardCallsMode.VEHICLE_MONITORING,
+    SiriSupportV2.fillMonitoredVehicleJourney(journey, trip, status, stop, OnwardCallsMode.VEHICLE_MONITORING,
         presentation, tds, Integer.MAX_VALUE, predictions, DetailLevel.CALLS, now, null, false, false, false);
     return journey;
   }
