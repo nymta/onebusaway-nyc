@@ -12,6 +12,7 @@ exec mvn -B -P local-ie-testing -DskipTests -Dlicense.skip=true \
   -Djetty.http.port=8081 \
   -Doba.deadband.enabled="${OBA_DEADBAND_ENABLED:-true}" -Doba.deadband.minMeters="${OBA_DEADBAND_MIN_METERS:-10}" -Doba.deadband.minIntervalSec="${OBA_DEADBAND_MIN_INTERVAL_SEC:-7}" -Doba.deadband.maxAgeSec="${OBA_DEADBAND_MAX_AGE_SEC:-30}" \
   -Doba.shed.maxAgeSec=50 \
+  -Doba.terminalZoneLayover.enabled="${OBA_TERMINAL_ZONE_LAYOVER:-false}" -Doba.terminalZoneLayover.meters="${OBA_TERMINAL_ZONE_METERS:-250}" -Doba.terminalZoneLayover.stoppedSec="${OBA_TERMINAL_ZONE_STOPPED_SEC:-60}" \
   -Doba.rmq.addresses="$(gp /oba/rabbitmq/addresses)" \
   -Doba.rmq.username="$(gp /oba/rabbitmq/username)" \
   -Doba.rmq.password="$(gp /oba/rabbitmq/password)" \

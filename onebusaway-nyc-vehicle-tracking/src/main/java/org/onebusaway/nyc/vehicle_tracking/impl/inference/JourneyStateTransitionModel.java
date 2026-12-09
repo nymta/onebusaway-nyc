@@ -15,10 +15,12 @@
  */
 package org.onebusaway.nyc.vehicle_tracking.impl.inference;
 
+import org.onebusaway.geospatial.model.CoordinatePoint;
 import org.onebusaway.nyc.vehicle_tracking.impl.inference.state.BlockState;
 import org.onebusaway.nyc.vehicle_tracking.impl.inference.state.BlockStateObservation;
 import org.onebusaway.nyc.vehicle_tracking.impl.inference.state.JourneyState;
 import org.onebusaway.nyc.vehicle_tracking.impl.inference.state.VehicleState;
+import org.onebusaway.nyc.vehicle_tracking.model.library.TurboButton;
 import org.onebusaway.realtime.api.EVehiclePhase;
 import org.onebusaway.transit_data_federation.services.blocks.ScheduledBlockLocation;
 import org.onebusaway.transit_data_federation.services.transit_graph.BlockTripEntry;
@@ -37,6 +39,15 @@ public class JourneyStateTransitionModel {
    * The minimum-required distance left on the trip to be eligible for detour state.
    */
   private static final double _remainingTripDistanceDetourCutoff = 280d;
+
+  /*
+   * Terminal-zone layover rule (DS): off unless -Doba.terminalZoneLayover.enabled=true.
+   */
+  private static final boolean TERMINAL_ZONE_ENABLED = Boolean.getBoolean("oba.terminalZoneLayover.enabled");
+  private static final double TERMINAL_ZONE_METERS =
+      Double.parseDouble(System.getProperty("oba.terminalZoneLayover.meters", "250"));
+  private static final double TERMINAL_ZONE_STOPPED_SEC =
+      Double.parseDouble(System.getProperty("oba.terminalZoneLayover.stoppedSec", "60"));
 
   private VehicleStateLibrary _vehicleStateLibrary;
 
@@ -118,6 +129,71 @@ public class JourneyStateTransitionModel {
     return false;
   }
 
+  /**
+   * In the terminal zone, with a formal run or a valid in-service sign, the bus is laying over: at once
+   * with a NIS sign; otherwise once stopped for TERMINAL_ZONE_STOPPED_SEC, until it moves. Returns null
+   * outside the zone, or without a formal run or a valid in-service sign, so the usual rules apply.
+   */
+  private JourneyState getTerminalZoneState(BlockStateObservation blockState,
+      VehicleState parentState, Observation obs) {
+    if (blockState == null)
+      return null;
+
+    final boolean notInService = obs.hasOutOfServiceDsc();
+    final boolean validInService = obs.hasValidDsc() && !notInService;
+    if (!validInService && !blockState.isRunFormal())
+      return null;
+
+    final BlockTripEntry departingTrip = getTerminalZoneTrip(
+        blockState.getBlockState().getBlockLocation(), obs.getLocation(), TERMINAL_ZONE_METERS);
+    if (departingTrip == null)
+      return null;
+
+    final JourneyState layover = departingTrip.getPreviousTrip() == null
+        ? JourneyState.layoverBefore() : JourneyState.layoverDuring(false);
+    if (notInService)
+      return layover;
+
+    final boolean moved = obs.getPreviousObservation() != null
+        && obs.getDistanceMoved() > MotionModelImpl.getMotionThreshold();
+    final double stoppedSec = (parentState == null || moved) ? 0d
+        : (obs.getTime() - parentState.getMotionState().getLastInMotionTime()) / 1000d;
+    final boolean wasLayover = parentState != null
+        && EVehiclePhase.isLayover(parentState.getJourneyState().getPhase());
+
+    if (stoppedSec >= TERMINAL_ZONE_STOPPED_SEC || (wasLayover && !moved))
+      return layover;
+    return JourneyState.inProgress();
+  }
+
+  /**
+   * The trip the bus would depart on if it is in a terminal zone: the active trip when the GPS is within
+   * zoneMeters of its first stop, or the next block trip when the particle is within zoneMeters (along
+   * the trip) of the active trip's end and the GPS is within zoneMeters of the next trip's first stop.
+   */
+  static BlockTripEntry getTerminalZoneTrip(ScheduledBlockLocation location,
+      CoordinatePoint gps, double zoneMeters) {
+    final BlockTripEntry trip = location.getActiveTrip();
+    if (trip == null)
+      return null;
+    if (distanceToFirstStop(trip, gps) <= zoneMeters)
+      return trip;
+
+    final BlockTripEntry next = trip.getNextTrip();
+    if (next == null)
+      return null;
+    final double remaining = trip.getDistanceAlongBlock()
+        + trip.getTrip().getTotalTripDistance() - location.getDistanceAlongBlock();
+    if (remaining <= zoneMeters && distanceToFirstStop(next, gps) <= zoneMeters)
+      return next;
+    return null;
+  }
+
+  private static double distanceToFirstStop(BlockTripEntry trip, CoordinatePoint gps) {
+    return TurboButton.distance(gps,
+        trip.getStopTimes().get(0).getStopTime().getStop().getStopLocation());
+  }
+
   /*
    * A deterministic journey state logic.<br>
    */
@@ -126,6 +202,12 @@ public class JourneyStateTransitionModel {
 
     if (_vehicleStateLibrary.isAtBase(obs.getLocation()))
       return JourneyState.atBase();
+
+    if (TERMINAL_ZONE_ENABLED) {
+      final JourneyState zoneState = getTerminalZoneState(blockState, parentState, obs);
+      if (zoneState != null)
+        return zoneState;
+    }
 
     final boolean isLayoverStopped = isLayoverStopped(vehicleNotMoved, obs,
         parentState);
