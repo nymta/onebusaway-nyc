@@ -116,11 +116,12 @@ fi
 if [ -n "$PREFIX" ]; then
   bucket="${PREFIX#s3://}"; bucket="${bucket%%/*}"
   key="${PREFIX#s3://$bucket/}"
-  # Keys are <feed>/<YYYY-MM-DD>/HH-MM.jsonl.gz with the slot named by its ET start, so lexicographic
-  # order is chronological and bounds are plain string comparisons.
+  # Keys are <feed>/<YYYY-MM-DD>/HH-MM.jsonl.{gz,zst} with the slot named by its ET start, so lexicographic
+  # order is chronological and bounds are plain string comparisons. Exception: the repeated 01-xx hour
+  # when DST ends, where each file holds both passes; end or start a window around it.
   keys=$(aws s3api list-objects-v2 --bucket "$bucket" --prefix "$key" \
            --query 'Contents[].Key' --output text | tr '\t' '\n' \
-           | grep -E '\.jsonl(\.gz)?$' | sort)
+           | grep -E '\.jsonl(\.gz|\.zst)?$' | sort)
   [ -n "$keys" ] || { echo "no .jsonl objects under $PREFIX" >&2; exit 2; }
   if [ -n "$FROM" ] || [ -n "$TO" ]; then
     # Bounds are "YYYY-MM-DD" or "YYYY-MM-DD/HH-MM" (slot start, ET); date-only --to covers the day.
@@ -134,13 +135,16 @@ if [ -n "$PREFIX" ]; then
   while IFS= read -r k; do SOURCES+=("s3://$bucket/$k"); done <<< "$keys"
 fi
 [ "${#SOURCES[@]}" -gt 0 ] || { sed -n '2,19p' "$0"; exit 2; }
+case "${SOURCES[*]} " in
+  *".zst "*) command -v zstd >/dev/null 2>&1 || { echo "ERROR: .zst sources need zstd (dnf install zstd)" >&2; exit 2; } ;;
+esac
 
 UUID_ARGS=()
 [ -n "$UUID_VERSIONS" ] && UUID_ARGS=(-Doba.ingest.uuidVersions="$UUID_VERSIONS")
 
 # Run label from the window bounds, or from the first/last source when explicit URIs were given.
 slot_of() {
-  local u="${1%.jsonl.gz}"; u="${u%.jsonl}"
+  local u="${1%.gz}"; u="${u%.zst}"; u="${u%.jsonl}"
   local day; day="$(basename "$(dirname "$u")")"
   case "$day" in
     [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) echo "${day}_$(basename "$u")" ;;
@@ -284,8 +288,9 @@ echo
   for s in "${SOURCES[@]}"; do
     t0=$(date +%s)
     case "$s" in
-      *.gz) aws s3 cp "$s" - | gzip -dc ;;
-      *)    aws s3 cp "$s" - ;;
+      *.gz)  aws s3 cp "$s" - | gzip -dc ;;
+      *.zst) aws s3 cp "$s" - | zstd -dc ;;
+      *)     aws s3 cp "$s" - ;;
     esac || { echo "FEED FAILED on $s; aborting so the gap is not silent" >&2; exit 1; }
     echo "fed $s in $(( $(date +%s) - t0 ))s" >&2
   done
