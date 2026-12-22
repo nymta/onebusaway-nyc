@@ -6,9 +6,11 @@ code. What each instance is for: [`../INSTANCES.md`](../INSTANCES.md).
 **These are tracked copies, not installed by a deploy.** `deploy.sh` leaves `/opt/oba/env-local.sh` alone so that a host
 keeps its identity. Change both together. No secrets here: credentials come from SSM Parameter Store at runtime.
 
-As of 2026-12-22 the hosts do not have the archiver switches (`OBA_INF_ARCHIVER_ENABLED`, `OBA_GTFSRT_ARCHIVER_ENABLED`)
-yet, and `ds-oba` has no `OBA_INF_ARCHIVER_S3_PREFIX`. Add them before each host's next deploy; `deploy.sh` stops if
-the inference archiver is on without a prefix.
+**Differences on 2026-12-22, to settle at each host's next deploy.** `ds-oba-main` and `ds-oba-dispatcher` still set
+`adjustments.skipSpansFile` and the other retired dispatcher settings, because the code they run reads some of them.
+`ds-oba-main` and `ds-oba-fused-gps` set `OBA_INFERENCE_JVM_OPTS` for the inference hotfix (`../INSTANCES.md`). The three
+older hosts do not have the archiver switches (`OBA_INF_ARCHIVER_ENABLED`, `OBA_GTFSRT_ARCHIVER_ENABLED`); `deploy.sh`
+stops if the inference archiver is on without a prefix.
 
 | Switch | Effect at deploy |
 |---|---|
@@ -31,7 +33,7 @@ diff <(aws ssm get-command-invocation --command-id $CID --instance-id $ID --quer
 ## Two traps
 
 **The file does nothing unless `env-common.sh` sources it.** The run scripts fall back to defaults rather than fail, so a
-host with an old `env-common.sh` ignores this file and looks healthy. Found on `ds-oba` on 2026-08-21. Check the
+host with an old `env-common.sh` ignores this file and looks healthy. Found on v1 on 2026-08-21. Check the
 process, not the file:
 
 ```

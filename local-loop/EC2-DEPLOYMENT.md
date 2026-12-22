@@ -69,7 +69,7 @@ All app ports (8081/8082/8083, broker 5566/5567, predictions-time 5568, Mongo 27
 2. **`SimpleBroker` fan-out.** Inference's inferred-location stream must reach **both** predictions and the gtfsrt-webapp, so the broker (SUB :5566 / PUB :5567) fans it out; predictions + gtfsrt both SUB-connect to :5567.
 3. **Weights via runtime API, not code.** The shipped predictions webapp uses a Dummy config (defaults 100/0/0). A health-gated `oba-weights` unit reads SSM `/oba/predictions/weights` and `POST /api/weight`s it after predictions is up; re-applied on every restart (the override resets on restart). Tunable via the GitHub Action `set-weights` mode.
 4. **Whole-MTA single bundle.** One transit-data bundle covering 5 NYCT borough GTFS + `GTFS_MTABC` (agency `MTABC`), with NYCT STIF (no MTABC STIF was provided — MTABC still matches from its GTFS). Built with `FederatedTransitDataBundleCreatorMain`; lives in `/data/oba-bundle/2026C6_wholeMTA` (~675 MB).
-5. **Single host, compute-optimized.** The workload is **CPU-bound** (particle filter), not memory-bound → c-family (c7i) not r-family. Currently **c7i.12xlarge** (48 vCPU).
+5. **Single host, compute-optimized.** The workload is **CPU-bound** (particle filter), not memory-bound → c-family (c7i) not r-family. The instances on the 28 s feed are **c7i.12xlarge** (48 vCPU); the 5 s ones need **c7i.16xlarge** (64) at rush.
 6. **Ingestion deadband to fit whole-network on one box.** `InputServiceImpl.passesDeadband` (default off; enabled via `-Doba.deadband.*`) processes a fix only if the bus **moved ≥ `minMeters`** since the last kept fix, with a `minIntervalSec` rate cap + `maxAgeSec` staleness failsafe. This drops redundant near-stationary pings while keeping fine cadence when moving. **Current: `minMeters=10, minIntervalSec=7, maxAgeSec=30`** ("7 s while moving, ~30 s while stopped"; widened from 5 s on 2026-07-22 after a day of metrics showed the 5 s peak pinned at the shed ceiling — see §9). Still ~4× finer than MTA's ~30 s; avoided a partitioned multi-box fleet.
 7. **SSM-only admin, no SSH.** Security group has no port 22; all admin via AWS SSM (Session Manager / Send-Command). Secrets in SSM Parameter Store. Nothing tied to a changing source IP.
 8. **nginx GET-only allowlist in front.** The gtfsrt-webapp also exposes injection POSTs (`/input/*`) and Hessian remoting (`/transit-data-service`, `/configuration-service`) on :8083. nginx forwards **only** GET/HEAD on the 3 read feeds and 404s the rest, so those stay unreachable from the internet.
@@ -80,7 +80,7 @@ All app ports (8081/8082/8083, broker 5566/5567, predictions-time 5568, Mongo 27
 
 ## 5. Infrastructure inventory (AWS acct 032610139471, us-east-1)
 
-- **EC2:** `i-0386b6bb8338b2f67` (`oba-nyc-prod`, **c7i.12xlarge** 48 vCPU/96 GB, Amazon Linux 2023). **EIP 52.70.255.34.** 30 GB gp3 root + **500 GB gp3** data volume at `/data` (Mongo + bundle; `DeleteOnTermination=false`).
+- **EC2:** the instances, their sizes and what each runs are in [`ec2/INSTANCES.md`](ec2/INSTANCES.md). Each is Amazon Linux 2023 with a 30 GB gp3 root and a **500 GB gp3** data volume at `/data` (Mongo + bundle; `DeleteOnTermination=false`). **EIP 52.70.255.34** is on `ds-oba-main` since 2026-12-22; it was v1's (`oba-nyc-prod`, retired that day).
 - **Data-volume durability (all instances):** every instance's 500 GB `/dev/sdf` → `/data` volume (Mongo + bundle) must be **`DeleteOnTermination=false`** — it holds the only copy of that instance's prediction history, and Mongo is never re-seeded. An instance launched from an **AMI clone inherits `true`**, which is silent: the instance runs fine and only loses the history if it is ever terminated. Found that way on `ds-oba-fused-gps` (`i-0a45277b7b11ea8be`, built from the primary's AMI 2026-08-18) and corrected 2026-09-01; prod and `ds-oba-filtered` were already `false`. The root `/dev/xvda` stays `true`. Check and fix:
   ```
   aws ec2 describe-instances --instance-ids <id> \
@@ -114,7 +114,7 @@ Host `/opt/oba` (user `oba`): the two repo clones, wrapper scripts `run-{broker,
 - **Predictions S3 archiver:** `oba-predictions-archiver` runs `predictions-archiver.py`, a passive ZMQ `SUB` on `:5568` (topic `time`) that writes each differential `FeedMessage` as one JSON line, rotates on the UTC hour, and uploads `queuePredictions_YYYY-MM-DD_HH-00-00.zip` to `s3://oba-ec2-predictions/<prefix>/` — the dedicated bucket shared with D&A, byte-compatible with BusTech's `s3://obanyc-historical-predictions/`, so the two archives compare hour-for-hour. **One prefix per instance** ([`ec2/INSTANCES.md`](ec2/INSTANCES.md)), set as `OBA_ARCHIVER_S3_PREFIX` in that host's `/opt/oba/env-local.sh`; the hour key carries no host token, so an instance left on the default writes to the bucket root and instances sharing a prefix overwrite each other. Stop ids are re-prefixed to prod's single `MTA_` namespace (`OBA_ARCHIVER_STOP_ID_AGENCY`, default `MTA`), the only format difference between them. Optional SSM creds: `/oba/predictions/s3-archive/{access_key_id,secret_access_key}`. **Safe to restart on its own** — it touches no feed and appends to the partial hour rather than losing it, the one exception to the full-chain rule above. Details in [`local-loop/ec2/README.md`](ec2/README.md).
 - **Resize instance:** stop → `modify-instance-attribute --instance-type` → start (EBS + EIP persist, so the hostname is unchanged; ~2 min of feed outage). **Stop the OBA units and `docker stop oba-mongo` first** so Mongo closes cleanly — it holds the only copy of the prediction history. Heaps need not change (the workload is CPU-bound); size Mongo's WT cache to the new RAM.
 - **Refresh the bundle** (new pick): upload GTFS+STIF → S3, pull to `/data/bundle-src`, author `bundle-*.xml`, build with `FederatedTransitDataBundleCreatorMain`, move the new bundle into `/data/oba-bundle`, archive the old one, restart.
-- **Interactive admin:** `aws ssm start-session --target i-0386b6bb8338b2f67` (needs the session-manager-plugin locally) or scripted `aws ssm send-command`.
+- **Interactive admin:** `aws ssm start-session --target <instance-id>` (needs the session-manager-plugin locally) or scripted `aws ssm send-command`.
 
 ---
 
@@ -138,9 +138,8 @@ checkout or a build fails. Mongo is untouched. Poll with `aws ssm get-command-in
 A host whose `/opt/oba/deploy.sh` predates this (every host as of 2026-12-22) cannot deploy a tag: install the new
 `deploy.sh` on it first, and bring its `env-local.sh` up to the tracked copy.
 
-**The GitHub Action reaches `ds-oba` (v1) only:** its target is the repo variable `OBA_INSTANCE_ID` and its role may
-only command that instance. `deploy.yml` is also not on the default branch, so it has no Run button. Every deploy to
-date has used the command above.
+**The GitHub Action does not work:** its target and role are v1's, which is retired, and `deploy.yml` is not on the default
+branch. Every deploy to date has used the command above.
 
 ### After any deploy or config change, verify against the process
 
@@ -166,7 +165,7 @@ sudo tr '\0' '\n' < /proc/$P/environ | grep OBA_ARCHIVER_S3_PREFIX
 
 ## 8. Monitoring & dashboard
 
-**CloudWatch dashboard:** https://console.aws.amazon.com/cloudwatch/home?region=us-east-1#dashboards/dashboard/oba-nyc-prod
+**CloudWatch dashboards:** one per instance, with the instance's name, e.g. https://console.aws.amazon.com/cloudwatch/home?region=us-east-1#dashboards/dashboard/ds-oba-main
 
 `/opt/oba/monitor.sh` runs every ~2 min (systemd `oba-monitor.timer`) and publishes custom metrics to CloudWatch namespace **`OBA/Prod`** (dimension `InstanceId`):
 
@@ -180,7 +179,7 @@ sudo tr '\0' '\n' < /proc/$P/environ | grep OBA_ARCHIVER_S3_PREFIX
 | `InferenceShedFixes` | stale fixes dropped per ~2-min interval (load-shed volume; §4.10) | > 10000 |
 | `CPUUtilization` (AWS/EC2, built-in) | instance CPU | > 90% for 15 min |
 
-- **15 alarms** (name prefix `oba-`) are defined but currently have **no notification action** — they only drive red/green status on the dashboard. Wiring email/Slack is a one-liner later: create an SNS topic and `aws cloudwatch put-metric-alarm --alarm-actions <topic-arn>`.
+- **Seven alarms per instance** (listed in [`ec2/INSTANCES.md`](ec2/INSTANCES.md)) currently have **no notification action**; they only show red/green. To wire email/Slack, create an SNS topic and set `--alarm-actions <topic-arn>`.
 - Signals used (there is no built-in `/health`): GTFS-RT `header.timestamp` (= last successful 10 s refresh), `systemctl is-active`, the mongo container state, and the inference WARN "outstanding threads not reaped" line via `journalctl`.
 
 > **Live observation (2026-07-21):** the dashboard first showed the 5 s-while-moving deadband **diverging at PM peak** (~4,840 vehicles: `InferenceBacklogThreads` 23.7k→24.2k, load ~28/32) — fits off-peak (~3,600) but not peak on 32 vCPU. **Load-shedding (§4.10) was then added to cap it:** at peak the queue drains stale fixes instead of growing unbounded, holding lag ≤ ~50 s and preventing OOM. Watch `InferenceShedFixes` (drop volume) alongside `InferenceBacklogThreads` at peak.
@@ -207,11 +206,12 @@ See §9 of the memory note (`obanyc-ec2-production-deployment`) for the current 
 
 | Item | ~$/mo |
 |---|---|
-| c7i.12xlarge (48 vCPU) — current | ~$1,564 |
+| c7i.12xlarge (48 vCPU) | ~$1,564 |
+| c7i.16xlarge (64 vCPU) | ~$2,085 |
 | 500 GB gp3 + EIP | ~$44 |
-| **Total (current, on-demand)** | **~$1,608** |
-| 1-yr RI on the instance instead | ~$1,040 + $44 = **~$1,084** |
-| Downsize to c7i.4xlarge (needs the 10 s-while-moving deadband) | ~$521 + $44 |
+| **The four instances (two of each size)** | **~$7,480** |
+| One c7i.12xlarge on a 1-yr RI | ~$1,040 + $44 = **~$1,084** |
+| One c7i.4xlarge (needs the 10 s-while-moving deadband) | ~$521 + $44 |
 
 The ingestion deadband is what makes a single small box viable; without it, full-5 s whole-network needs ~48–64 vCPU (~$1,560–2,085/mo) or a partitioned Spot/Graviton fleet.
 
@@ -221,7 +221,7 @@ The ingestion deadband is what makes a single small box viable; without it, full
 
 **Independent of the TLS / IP-lockdown / RI decisions — these matter regardless:**
 - ✅ **Verify trip_id parity** — done (100% vs public GTFS; `local-loop/verify-parity.py`, §2).
-- ✅ **Basic monitoring** — done (CloudWatch `OBA/Prod` metrics + `oba-nyc-prod` dashboard + alarms; §8).
+- ✅ **Basic monitoring** — done (CloudWatch `OBA/Prod` metrics + dashboards + alarms per instance; §8).
 - ✅ **Commit the host config** — done ([`local-loop/ec2/`](ec2/)).
 - **Build the comparison/scoring harness + ground truth** (PRODUCTIONIZING §5).
 - **Mongo growth:** add a TTL index / archival on `LinkTravelTimes` before `/data` fills.
