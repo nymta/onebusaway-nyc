@@ -11,17 +11,12 @@ that launches, redeploys or retires an instance. Releases of `ds/main`: [`RELEAS
 | `ds-oba-filtered` (v3) | Baseline: BusTech's 28 s feed, prod's cadence | `nyct.bustech.gps-filtered`, off | `557c3c4d1` / `6cb3f978` | prod |
 | `ds-oba-fused-gps` (v4) | Fused GPS alone | `nyct.bus.fused-gps`, 10 m / 7 s / 30 s | `557c3c4d1` / `6cb3f978` | v1 (same deadband) |
 | `ds-oba-dispatcher` (v7) | Dispatcher actions alone | `nyct.bustech.gps-filtered`, off | `cc5cb7ce8` / `8d33b99d` | `v6-cancel` to 2026-12-22, then v3 |
+| `ds-oba-main` | Our best current combination, long-running: fused GPS plus dispatcher actions. Launched 2026-12-22 as a clone of dispatcher | `nyct.bus.fused-gps`, 10 m / 7 s / 30 s | `main-2026-12-22` of `ds/main` | dispatcher (adds fused), v4 (adds dispatcher actions), v3 (both) |
 
-`557c3c4d1` / `6cb3f978` is the baseline code, to be tagged `baseline-2026-10-20` in both repos.
+`557c3c4d1` / `6cb3f978` is the baseline code, tagged `baseline-2026-10-20` in both repos.
 
 The `ds-oba-*` names replaced `oba-nyc-*` on 2026-12-22 (`oba-nyc-filtered` is now `ds-oba-filtered`, and so on). Only the
 `Name` tag changed; archive prefixes and older S3 paths keep their names. v1 is `oba-nyc-prod` in older documents.
-
-## Planned
-
-| Instance | Purpose | Input, deadband | Code | Compare with |
-|---|---|---|---|---|
-| `ds-oba-main` | Our best current combination, long-running: fused GPS plus dispatcher actions | `nyct.bus.fused-gps`, 10 m / 7 s / 30 s | the latest `main-*` tag of `ds/main` | dispatcher (adds fused), v4 (adds dispatcher actions), v3 (both) |
 
 ## Archives and extra jobs
 

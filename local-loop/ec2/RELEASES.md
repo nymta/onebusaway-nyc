@@ -5,7 +5,7 @@ in the numbers has one cause.
 
 | Tag | Deployed (UTC) | Inference Repo | Predictions repo | Change |
 |---|---|---|---|---|
-| `main-2026-12-22` | not yet | | | First release: fused GPS input plus dispatcher actions |
+| `main-2026-12-22` | 2026-12-22 18:29 | `f4bbe1962` | `25a3279a` | First release: fused GPS input plus dispatcher actions |
 
 ## Making a release
 
