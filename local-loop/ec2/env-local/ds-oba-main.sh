@@ -18,9 +18,9 @@ export OBA_INF_ARCHIVER_S3_PREFIX=oba-ec2-inference/main
 export OBA_INF_ARCHIVER_ENABLED=1
 export OBA_GTFSRT_ARCHIVER_ENABLED=1
 
-# The filtered-GPS publisher moves here from ds-oba (v1). Leave 0 until v1's is stopped: two would publish every
-# message twice. Steps: ../README.md, "Moving the publisher".
-export OBA_CSPUB_ENABLED=0
+# This instance runs the filtered-GPS publisher that feeds ds-oba-filtered and ds-oba-dispatcher. One instance only:
+# two would publish every message twice (../README.md, "Moving the publisher").
+export OBA_CSPUB_ENABLED=1
 
 # Dispatcher actions: live Bus Trek and Yard Trek snapshots; the rules are the engine's defaults. The timepoint table
 # is the bundle's TimePoints.obj (the newest, if there are several); without one, skip ranges do not resolve.

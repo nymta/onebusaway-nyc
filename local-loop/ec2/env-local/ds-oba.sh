@@ -4,9 +4,8 @@
 # everything else falls through to the ${VAR:-default} values in run-inference.sh (deadband
 # 10 m / 7 s / 30 s on nyct.bustech.gps).
 
-# This instance runs the filtered-GPS publisher until it moves to ds-oba-main (../README.md, "Moving the
-# publisher"). Exactly one instance may: two would publish every message twice.
-export OBA_CSPUB_ENABLED=1
+# The filtered-GPS publisher runs on ds-oba-main since 2026-12-22. Exactly one instance may.
+export OBA_CSPUB_ENABLED=0
 
 export OBA_ARCHIVER_S3_PREFIX=v1
 # v1's inference archive is the bare prefix, from before the others had their own. The launcher no longer

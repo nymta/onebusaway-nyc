@@ -18,6 +18,10 @@ that launches, redeploys or retires an instance. Releases of `ds/main`: [`RELEAS
 The `ds-oba-*` names replaced `oba-nyc-*` on 2026-12-22 (`oba-nyc-filtered` is now `ds-oba-filtered`, and so on). Only the
 `Name` tag changed; archive prefixes and older S3 paths keep their names. v1 is `oba-nyc-prod` in older documents.
 
+**The publisher and v1's Elastic IP moved to `ds-oba-main` on 2026-12-22 at 21:08:45 UTC** (about 11 s without filtered
+GPS). data-pusher and data-archiver followed by 21:10:51, so `nyct.bus.gtfs-rt.ds-oba` and the `obaEc2*` archives are v1's
+feed before that and main's after it, with `SKIPPED` and `CANCELED` in them.
+
 **Prediction weights** are one shared setting (SSM `/oba/predictions/weights`): 20/65/15 (schedule/historical/recent) on
 every instance since 2026-12-22 21:04 UTC, 20/40/40 before. Do not compare accuracy across that time. `ds-oba-main`
 predicted from the schedule alone until 20:59 UTC that day, so its first usable day is 2026-12-23.
@@ -28,16 +32,17 @@ Predictions go to `s3://oba-ec2-predictions/<prefix>/`, inference to `s3://mtali
 
 | Instance | Predictions | Inference | Also runs |
 |---|---|---|---|
-| `ds-oba` | `v1/` | bare prefix | the filtered-GPS publisher that feeds v3 and dispatcher; its GTFS-RT feed is polled by data-pusher and data-archiver |
+| `ds-oba` | `v1/` | bare prefix | |
 | `ds-oba-filtered` | `v3-filtered/` | `v3-filtered/` | Bus Trek and Yard Trek snapshot archivers; the old shadow engine |
 | `ds-oba-fused-gps` | `v4-fused-gps/` | `v4-fused-gps/` | |
 | `ds-oba-dispatcher` | `v7-dispatcher-actions/` | none; use v3's (same input, same inference code) | hourly sync of the engine's decision logs |
-| `ds-oba-main` | `main/`, GTFS-RT in `main/gtfsrt/` | `main/` | hourly sync of decision logs; the publisher, once moved |
+| `ds-oba-main` | `main/`, GTFS-RT in `main/gtfsrt/` | `main/` | hourly sync of decision logs; the filtered-GPS publisher that feeds v3 and dispatcher; its GTFS-RT feed is polled by data-pusher and data-archiver |
 
 ## Before retiring one
 
-- **`ds-oba` (v1):** first move the publisher and v1's Elastic IP to `ds-oba-main` ([`README.md`](README.md), "Moving the
-  publisher"), or v3 and dispatcher lose their input. data-pusher and data-archiver move with the address.
+- **`ds-oba` (v1):** nothing runs through it any more. What stops is new data: its predictions (`v1/`), its inference
+  archive (used for replays), and the same-deadband comparison for `ds-oba-fused-gps`.
+- **`ds-oba-main`:** v3 and dispatcher get their GPS from its publisher, which only works from its Elastic IP.
 - **`ds-oba-filtered` (v3):** it is the baseline for everything else. Move the two snapshot archivers first: an outage
   there is a gap that cannot be refilled.
 - **Any:** check for missing hours in S3, terminate just after the top of an hour (the current hour is only on disk),
