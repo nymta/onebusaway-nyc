@@ -18,6 +18,10 @@ that launches, redeploys or retires an instance. Releases of `ds/main`: [`RELEAS
 The `ds-oba-*` names replaced `oba-nyc-*` on 2026-12-22 (`oba-nyc-filtered` is now `ds-oba-filtered`, and so on). Only the
 `Name` tag changed; archive prefixes and older S3 paths keep their names. v1 is `oba-nyc-prod` in older documents.
 
+**Prediction weights** are one shared setting (SSM `/oba/predictions/weights`): 20/65/15 (schedule/historical/recent) on
+every instance since 2026-12-22 21:04 UTC, 20/40/40 before. Do not compare accuracy across that time. `ds-oba-main`
+predicted from the schedule alone until 20:59 UTC that day, so its first usable day is 2026-12-23.
+
 ## Archives and extra jobs
 
 Predictions go to `s3://oba-ec2-predictions/<prefix>/`, inference to `s3://mtalirr/oba-ec2-inference/<prefix>/`.

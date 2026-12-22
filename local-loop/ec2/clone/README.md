@@ -67,6 +67,7 @@ for u in oba-predictions-archiver oba-inference-archiver oba-gtfsrt-archiver; do
   tr '\0' '\n' < /proc/$(systemctl show $u -p MainPID --value)/environ | grep -E 'ARCHIVER_S3_PREFIX'; done
 grep -m1 'dispatcher adjustments enabled' /data/adjustments/logs/adj-current.log
 for r in onebusaway-nyc onebusaway-nyc-predictions; do sudo -u oba git -C /opt/oba/$r describe --tags; done
+systemctl is-active oba-weights; journalctl -u oba-weights -n 2 -o cat   # active, "applied"; until then: schedule only
 ```
 
 Then: attach an Elastic IP if anything outside will poll the feed; copy a dashboard and the alarms, disk alarm

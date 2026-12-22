@@ -15,6 +15,8 @@ down=0
 for u in oba-broker oba-inference oba-predictions oba-gtfsrt; do
   [ "$(systemctl is-active "$u" 2>/dev/null)" = "active" ] || down=$((down+1))
 done
+# weights never applied: the engine is up but predicts from the schedule alone
+[ "$(systemctl is-active oba-weights 2>/dev/null)" != "failed" ] || down=$((down+1))
 [ "$(docker inspect -f '{{.State.Running}}' oba-mongo 2>/dev/null)" = "true" ] || down=$((down+1))
 [ "$(systemctl is-active nginx 2>/dev/null)" = "active" ] || down=$((down+1))
 
