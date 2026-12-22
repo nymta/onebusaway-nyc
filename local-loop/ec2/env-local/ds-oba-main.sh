@@ -22,13 +22,10 @@ export OBA_GTFSRT_ARCHIVER_ENABLED=1
 # two would publish every message twice (../README.md, "Moving the publisher").
 export OBA_CSPUB_ENABLED=1
 
-# Dispatcher actions: live Bus Trek and Yard Trek snapshots; the rules are the engine's defaults. The timepoint table
-# is the bundle's TimePoints.obj (the newest, if there are several); without one, skip ranges do not resolve.
-OBA_TIMEPOINTS=$(find "${BUNDLE:-/data/oba-bundle}" -maxdepth 3 -name TimePoints.obj -exec ls -t {} + 2>/dev/null | head -1 || true)
+# Dispatcher actions: live Bus Trek and Yard Trek snapshots; the rules are the engine's defaults. The engine reads the
+# timepoint table from the bundle; without one, Dark To and Short Sign hide nothing.
 export OBA_PREDICTIONS_EXTRA_OPTS="-Dadjustments.source=bustrek,yardtrek \
- -Dadjustments.roleArn=arn:aws:iam::032610139471:role/ds-bustrek-yardtrek-s3-read \
- -Dadjustments.timepointsFile=$OBA_TIMEPOINTS \
- -Dadjustments.skipSpansFile=/data/adjustments/skip-spans.csv"
+ -Dadjustments.roleArn=arn:aws:iam::032610139471:role/ds-bustrek-yardtrek-s3-read"
 
 # The engine's decision lines go to /data/adjustments/logs, synced to S3 hourly.
 export OBA_PREDICTIONS_LOG4J=/opt/oba/log4j2-predictions-dispatcher.xml

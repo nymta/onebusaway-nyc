@@ -1,14 +1,14 @@
 # Dispatcher actions on an instance
 
 The predictions engine's dispatcher adjustments publish `SKIPPED` stop-time updates and `CANCELED` trip updates. They
-run on `ds-oba-dispatcher` (BusTech's 28 s feed) and are planned for `ds-oba-main` (fused GPS). An instance turns them
+run on `ds-oba-dispatcher` (BusTech's 28 s feed) and `ds-oba-main` (fused GPS). An instance turns them
 on with `OBA_PREDICTIONS_EXTRA_OPTS` in its [`../env-local/`](../env-local/) file. Rules, settings, feed checks and
 results: onebusaway-nyc-predictions `replay/docs/DISPATCHER-ACTIONS-STATUS.md`.
 
 | file here | what |
 |---|---|
 | `log4j2-predictions-dispatcher.xml` | `log4j2-predictions.xml` plus a daily file of the engine's decision lines, `/data/adjustments/logs/adj-<date>.log` |
-| `adjustments-sync.sh`, `oba-adjustments-sync.service`, `.timer` | hourly: decision logs and the skip-span file to `s3://ds-oba/replay/prediction/dispatcher-actions/live/<predictions prefix>/` |
+| `adjustments-sync.sh`, `oba-adjustments-sync.service`, `.timer` | hourly: decision logs to `s3://ds-oba/replay/prediction/dispatcher-actions/live/<predictions prefix>/`. Up to the release that added the `adj hide` line, `spans/skip-spans.csv` there holds what was hidden |
 
 Launching an instance: [`../clone/README.md`](../clone/README.md).
 
