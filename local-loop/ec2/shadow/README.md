@@ -9,7 +9,7 @@ scoring and the review results: onebusaway-nyc-predictions `replay/docs/DISPATCH
 settings of that commit, not the ones decided since 2026-11-17. The engine now also runs for real on its own instance
 (`../dispatcher/README.md`); whether to stop the shadow or keep it a week for comparison is undecided.
 
-Host: `oba-nyc-filtered` (v3). The S3 prefix in `install.sh`, `run-shadow-archiver.sh` and `shadow-sync.sh` names that
+Host: `ds-oba-filtered` (v3; `oba-nyc-filtered` when the paths below were created). The S3 prefix in `install.sh`, `run-shadow-archiver.sh` and `shadow-sync.sh` names that
 host; change all three to run it elsewhere.
 
 ## Layout

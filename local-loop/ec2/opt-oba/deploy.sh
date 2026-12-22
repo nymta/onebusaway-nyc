@@ -16,23 +16,42 @@ case "$ACTION" in
     [ "$code" = "200" ]
     ;;
   deploy)
-    # Defaults must track what is deployed, or a ref-less deploy switches branches under the
-    # running service. Both repos deploy from ds/ec2-deploy.
-    REF="${2:-ds/ec2-deploy}"
-    PRED_REF="${3:-ds/ec2-deploy}"
-    echo "== git pull (main ref=$REF, predictions ref=$PRED_REF) =="
-    # Abort on a failed checkout/pull. Without this the script carries on and rebuilds, installs
-    # and restarts from whatever tree the host happened to be on -- a silent deploy of the wrong code.
-    run_oba "cd /opt/oba/onebusaway-nyc && GIT_SSH_COMMAND='ssh -F ~/.ssh/config' git fetch -q --all && git checkout -q '$REF' && git pull -q --ff-only && echo main @ \$(git rev-parse --short HEAD)" \
+    # Both refs are required: instances run different refs, so any default would switch some of them.
+    # A ref is a tag, a branch on origin, or a commit. INSTANCES.md says which each instance runs.
+    REF="${2:?usage: deploy.sh deploy <main-ref> <predictions-ref>}"
+    PRED_REF="${3:?usage: deploy.sh deploy <main-ref> <predictions-ref>}"
+    # Per-host switches and prefixes, read in a subshell so nothing leaks into this script.
+    host_var(){ [ -f /opt/oba/env-local.sh ] && ( set +u; . /opt/oba/env-local.sh >/dev/null 2>&1; eval "printf %s \"\${$1:-}\"" ) || true; }
+    CSPUB=$(host_var OBA_CSPUB_ENABLED); CSPUB=${CSPUB:-0}
+    # These two: 1 = enable, 0 = disable, unset = leave the unit as it is. Units enabled by hand before the
+    # switches existed must not be turned off by a deploy.
+    INFARCH=$(host_var OBA_INF_ARCHIVER_ENABLED)
+    RTARCH=$(host_var OBA_GTFSRT_ARCHIVER_ENABLED)
+    if [ -z "$INFARCH" ] && systemctl is-enabled -q oba-inference-archiver.service 2>/dev/null; then INFARCH=1; fi
+    if [ -z "$RTARCH" ] && systemctl is-enabled -q oba-gtfsrt-archiver.service 2>/dev/null; then RTARCH=1; fi
+    # Hour keys carry no host name, so an archiver without its own prefix overwrites another instance's hours.
+    if [ "$INFARCH" = "1" ] && [ -z "$(host_var OBA_INF_ARCHIVER_S3_PREFIX)" ]; then
+      echo "ERROR: the inference archiver is on but OBA_INF_ARCHIVER_S3_PREFIX is not set in /opt/oba/env-local.sh -- nothing deployed"; exit 1
+    fi
+    echo "== check out (main ref=$REF, predictions ref=$PRED_REF) =="
+    # Resolve to a commit and check that out detached: works for tags, and for a branch whose history was
+    # rewritten. Abort on any failure -- carrying on would rebuild whatever tree the host happened to have.
+    checkout_ref(){
+      run_oba "cd '$1' && export GIT_SSH_COMMAND='ssh -F ~/.ssh/config' && git fetch -q --all --tags --force || exit 1
+        for r in 'refs/tags/$2' 'refs/remotes/origin/$2' '$2'; do c=\$(git rev-parse -q --verify \"\$r^{commit}\") && break; done
+        [ -n \"\$c\" ] && git checkout -q --detach \"\$c\" && echo '$3' @ \$(git rev-parse --short HEAD) '($2)'"
+    }
+    checkout_ref /opt/oba/onebusaway-nyc "$REF" main \
       || { echo "ERROR: main repo could not check out '$REF' -- aborting before rebuild"; exit 1; }
-    # Checkout, not just pull: otherwise this repo stays on whatever branch the host clone is on.
-    run_oba "cd /opt/oba/onebusaway-nyc-predictions && GIT_SSH_COMMAND='ssh -F ~/.ssh/config' git fetch -q --all && git checkout -q '$PRED_REF' && git pull -q --ff-only && echo pred @ \$(git rev-parse --short HEAD)" \
+    checkout_ref /opt/oba/onebusaway-nyc-predictions "$PRED_REF" pred \
       || { echo "ERROR: predictions repo could not check out '$PRED_REF' -- aborting before rebuild"; exit 1; }
     echo "== rebuild (broker + 2 webapps) =="
     # -am: build the broker + both webapps plus whatever each actually depends on
-    run_oba "export JAVA_HOME=$JH PATH=$JH/bin:\$PATH MAVEN_OPTS=-Xmx4g; cd /opt/oba/onebusaway-nyc && mvn -B -q -pl onebusaway-nyc-queue-broker,onebusaway-nyc-vehicle-tracking-webapp,onebusaway-nyc-gtfsrt-webapp -am -DskipTests -Dlicense.skip=true install"
+    run_oba "export JAVA_HOME=$JH PATH=$JH/bin:\$PATH MAVEN_OPTS=-Xmx4g; cd /opt/oba/onebusaway-nyc && mvn -B -q -pl onebusaway-nyc-queue-broker,onebusaway-nyc-vehicle-tracking-webapp,onebusaway-nyc-gtfsrt-webapp -am -DskipTests -Dlicense.skip=true install" \
+      || { echo "ERROR: main repo build failed -- nothing installed or restarted"; exit 1; }
     # -am: build the webapp plus whatever it actually depends on
-    run_oba "export JAVA_HOME=$JH PATH=$JH/bin:\$PATH MAVEN_OPTS=-Xmx4g; cd /opt/oba/onebusaway-nyc-predictions && mvn -B -q -pl onebusaway-nyc-predictions-webapp -am -DskipTests -Dlicense.skip=true install"
+    run_oba "export JAVA_HOME=$JH PATH=$JH/bin:\$PATH MAVEN_OPTS=-Xmx4g; cd /opt/oba/onebusaway-nyc-predictions && mvn -B -q -pl onebusaway-nyc-predictions-webapp -am -DskipTests -Dlicense.skip=true install" \
+      || { echo "ERROR: predictions repo build failed -- nothing installed or restarted"; exit 1; }
     echo "== install host scripts =="
     SRC=/opt/oba/onebusaway-nyc/local-loop/ec2
     for f in env-common.sh run-broker.sh run-inference.sh run-predictions.sh run-gtfsrt.sh deploy.sh monitor.sh set-weights.sh; do
@@ -51,6 +70,13 @@ case "$ACTION" in
     fi
     runuser -u oba -- python3 -m pip install --user -q pyzmq gtfs-realtime-bindings protobuf 2>/dev/null || \
       python3 -m pip install -q pyzmq gtfs-realtime-bindings protobuf
+    echo "== install inference and GTFS-RT archivers =="
+    for a in inference gtfsrt; do
+      install -m 755 "$SRC/opt-oba/$a-archiver.py" "/opt/oba/$a-archiver.py"
+      install -m 755 "$SRC/opt-oba/run-$a-archiver.sh" "/opt/oba/run-$a-archiver.sh"
+      install -m 644 "$SRC/systemd/oba-$a-archiver.service" "/etc/systemd/system/oba-$a-archiver.service"
+      mkdir -p "/data/$a-archive"; chown oba:oba "/data/$a-archive"
+    done
     echo "== install CS filtered-AVL publisher =="
     install -m 755 "$SRC/opt-oba/cs-gps-publisher.py" /opt/oba/cs-gps-publisher.py
     install -m 755 "$SRC/opt-oba/run-cs-gps-publisher.sh" /opt/oba/run-cs-gps-publisher.sh
@@ -58,19 +84,22 @@ case "$ACTION" in
     runuser -u oba -- python3 -m pip install --user -q pyzmq pika 2>/dev/null || python3 -m pip install -q pyzmq pika
     systemctl daemon-reload
     systemctl enable oba-predictions-archiver.service
-    # The source ZMQ queue only answers hosts whose egress is an allowlisted Elastic IP, so the
-    # publisher is opt-in per host via OBA_CSPUB_ENABLED=1 in env-local.sh. Everywhere else the unit
-    # stays installed but inert -- enabling it would just retry a connection that always times out.
-    CSPUB=$( [ -f /opt/oba/env-local.sh ] && ( . /opt/oba/env-local.sh; echo "${OBA_CSPUB_ENABLED:-0}" ) || echo 0 )
-    if [ "$CSPUB" = "1" ]; then systemctl enable oba-cs-gps-publisher.service; else systemctl disable oba-cs-gps-publisher.service 2>/dev/null || true; fi
+    # The source ZMQ queue only answers allowlisted Elastic IPs, and two publishers would publish every
+    # message twice, so exactly one instance sets OBA_CSPUB_ENABLED=1.
+    EXTRA=""
+    toggle(){ # <switch value> <unit>
+      if [ "$1" = "1" ]; then systemctl enable "$2.service"; EXTRA="$EXTRA $2"
+      elif [ "$1" = "0" ]; then systemctl disable --now "$2.service" 2>/dev/null || true; fi
+    }
+    toggle "$CSPUB" oba-cs-gps-publisher
+    toggle "$INFARCH" oba-inference-archiver
+    toggle "$RTARCH" oba-gtfsrt-archiver
     echo "== restart services =="
-    systemctl restart oba-broker oba-inference oba-predictions oba-gtfsrt oba-predictions-archiver
-    [ "$CSPUB" = "1" ] && systemctl restart oba-cs-gps-publisher
+    systemctl restart oba-broker oba-inference oba-predictions oba-gtfsrt oba-predictions-archiver $EXTRA
     sleep 20
-    echo "== status =="; systemctl is-active oba-broker oba-inference oba-predictions oba-gtfsrt oba-predictions-archiver || true
-    [ "$CSPUB" = "1" ] && { echo "== cs publisher =="; systemctl is-active oba-cs-gps-publisher || true; }
+    echo "== status =="; systemctl is-active oba-broker oba-inference oba-predictions oba-gtfsrt oba-predictions-archiver $EXTRA || true
     echo "== smoke (best-effort; apps may still be warming) =="
     curl -s -o /dev/null -w 'gtfsrt /tripUpdates http=%{http_code}\n' 'http://localhost:8083/tripUpdates?debug=true' || true
     ;;
-  *) echo "usage: deploy.sh [deploy [<main-ref> [<predictions-ref>]] | set-weights S H R]"; exit 2;;
+  *) echo "usage: deploy.sh deploy <main-ref> <predictions-ref> | set-weights S H R"; exit 2;;
 esac

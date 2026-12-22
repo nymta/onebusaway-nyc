@@ -1,53 +1,44 @@
-# Per-instance config (`/opt/oba/env-local.sh`)
+# Per-instance settings (`/opt/oba/env-local.sh`)
 
-One file per EC2 instance, holding everything that differs between them. The deployed tree is
-**identical on all three** — an instance is defined entirely by the file here.
+One file per instance, named after its AWS `Name` tag, holding everything that differs between hosts running the same
+code. What each instance is for: [`../INSTANCES.md`](../INSTANCES.md).
 
-**These are tracked for reproducibility, not installed.** `deploy.sh` deliberately does not touch
-`/opt/oba/env-local.sh`, so a host keeps its identity across deploys. Copy by hand when creating or
-changing an instance. Making git authoritative would be tidier, but it adds a way to silently
-rewrite an instance's identity from a wrong id→file mapping, and silent config divergence is
-already this system's dominant failure mode (see the `env-common.sh` trap below).
+**These are tracked copies, not installed by a deploy.** `deploy.sh` leaves `/opt/oba/env-local.sh` alone so that a host
+keeps its identity. Change both together. No secrets here: credentials come from SSM Parameter Store at runtime.
 
-No secrets here — RabbitMQ and S3 credentials come from SSM Parameter Store at runtime via
-`env-common.sh`'s `gp()` helper.
+As of 2026-12-22 the hosts do not have the archiver switches (`OBA_INF_ARCHIVER_ENABLED`, `OBA_GTFSRT_ARCHIVER_ENABLED`)
+yet, and `ds-oba` has no `OBA_INF_ARCHIVER_S3_PREFIX`. Add them before each host's next deploy; `deploy.sh` stops if
+the inference archiver is on without a prefix.
 
-| file | instance | input stream | deadband | archive prefix |
-|---|---|---|---|---|
-| `oba-nyc-prod.sh` | `i-0386b6bb8338b2f67` | `nyct.bustech.gps` | 10 m / 7 s / 30 s (defaults) | `v1/` |
-| `oba-nyc-filtered.sh` | `i-0d78f39b83d961f5c` | `nyct.bustech.gps-filtered` | **off** (pre-filtered upstream) | `v3-filtered/` |
-| `oba-nyc-fused-gps.sh` | `i-0a45277b7b11ea8be` | `nyct.bus.fused-gps` | 10 m / 7 s / 30 s (explicit) | `v4-fused-gps/` |
-| `oba-nyc-dispatcher.sh` | `i-0dcf1fc4e88c347ff` | `nyct.bustech.gps-filtered` | **off**, as `oba-nyc-filtered` | `v7-dispatcher-actions/`; also sets the predictions engine's dispatcher-adjustment flags ([`../dispatcher/README.md`](../dispatcher/README.md)) |
+| Switch | Effect at deploy |
+|---|---|
+| `OBA_INF_ARCHIVER_ENABLED`, `OBA_GTFSRT_ARCHIVER_ENABLED` | `1` turns the archiver on, `0` off, unset leaves it as it is |
+| `OBA_CSPUB_ENABLED` | `1` runs the filtered-GPS publisher; anything else stops it. Exactly one instance has `1` |
 
-## Check an instance against its tracked config
-
-Compare the `export` lines only — comment drift should not raise an alarm:
+## Check a host against its file
 
 ```
-ID=i-0a45277b7b11ea8be; NAME=oba-nyc-fused-gps
+NAME=ds-oba-fused-gps
+ID=$(aws ec2 describe-instances --filters Name=tag:Name,Values=$NAME Name=instance-state-name,Values=running \
+  --query 'Reservations[].Instances[].InstanceId' --output text)
 CID=$(aws ssm send-command --instance-ids $ID --document-name AWS-RunShellScript \
-  --parameters 'commands=["sudo grep -E \"^export\" /opt/oba/env-local.sh | sort"]' \
-  --query Command.CommandId --output text)
+  --parameters 'commands=["grep -E \"^export\" /opt/oba/env-local.sh | sort"]' --query Command.CommandId --output text)
 sleep 5
-diff <(aws ssm get-command-invocation --command-id $CID --instance-id $ID \
-        --query StandardOutputContent --output text | grep '^export' | sort) \
-     <(grep -E '^export' $NAME.sh | sort) && echo "matches"
+diff <(aws ssm get-command-invocation --command-id $CID --instance-id $ID --query StandardOutputContent \
+        --output text | grep '^export' | sort) <(grep -E '^export' $NAME.sh | sort) && echo matches
 ```
 
 ## Two traps
 
-**The file is inert unless `env-common.sh` sources it.** That line was added after the primary was
-first built. Because the run scripts fall through to `${VAR-}` defaults rather than erroring, a host
-with a stale `env-common.sh` reads *nothing* here and looks perfectly healthy while running stock
-config — found on `oba-nyc-prod` on 2026-08-21. Verify against the live process, never the file:
+**The file does nothing unless `env-common.sh` sources it.** The run scripts fall back to defaults rather than fail, so a
+host with an old `env-common.sh` ignores this file and looks healthy. Found on `ds-oba` on 2026-08-21. Check the
+process, not the file:
 
 ```
-grep -c env-local /opt/oba/env-common.sh        # 0 = stale, this file is inert
+grep -c env-local /opt/oba/env-common.sh        # 0 = old, this file is ignored
 ps -ef | grep -o 'oba.rmq.streamName=[^ ]*'
 ps -ef | grep -o 'oba.deadband[^ ]*'
 ```
 
-**A variable only works if the deployed script reads it.** `OBA_RMQ_STREAM_NAME` and
-`OBA_DEADBAND_ENABLED` were added to `run-inference.sh` in `88b0900e5`; on any older checkout they
-are silently ignored. Confirm `grep -c OBA_RMQ_STREAM_NAME /opt/oba/run-inference.sh` is non-zero
-before trusting a feed change.
+**A variable only works if the deployed script reads it.** Check with
+`grep -c OBA_RMQ_STREAM_NAME /opt/oba/run-inference.sh` before trusting a change.

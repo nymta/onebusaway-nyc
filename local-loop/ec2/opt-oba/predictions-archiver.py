@@ -16,7 +16,7 @@ Environment:
   OBA_ARCHIVER_DIR          default /data/predictions-archive
   OBA_ARCHIVER_S3_BUCKET    default oba-ec2-predictions (dedicated bucket, shared with D&A)
   OBA_ARCHIVER_S3_PREFIX    no default -- one prefix per instance, set in /opt/oba/env-local.sh:
-                            v1 (oba-nyc-prod), v3-filtered, v4-fused-gps (oba-nyc-fused-gps).
+                            v1 (oba-nyc-prod), v3-filtered, v4-fused-gps (ds-oba-fused-gps).
                             v2-26s-deadband is frozen: that host became the fused-gps instance, so the
                             prefix keeps its history but takes no new uploads. Nothing has written
                             to the bucket root since 2026-08-21. The hour key carries no host

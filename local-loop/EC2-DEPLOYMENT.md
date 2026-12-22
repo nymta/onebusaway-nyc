@@ -81,7 +81,7 @@ All app ports (8081/8082/8083, broker 5566/5567, predictions-time 5568, Mongo 27
 ## 5. Infrastructure inventory (AWS acct 032610139471, us-east-1)
 
 - **EC2:** `i-0386b6bb8338b2f67` (`oba-nyc-prod`, **c7i.12xlarge** 48 vCPU/96 GB, Amazon Linux 2023). **EIP 52.70.255.34.** 30 GB gp3 root + **500 GB gp3** data volume at `/data` (Mongo + bundle; `DeleteOnTermination=false`).
-- **Data-volume durability (all instances):** every instance's 500 GB `/dev/sdf` → `/data` volume (Mongo + bundle) must be **`DeleteOnTermination=false`** — it holds the only copy of that instance's prediction history, and Mongo is never re-seeded. An instance launched from an **AMI clone inherits `true`**, which is silent: the instance runs fine and only loses the history if it is ever terminated. Found that way on `oba-nyc-fused-gps` (`i-0a45277b7b11ea8be`, built from the primary's AMI 2026-08-18) and corrected 2026-09-01; prod and `oba-nyc-filtered` were already `false`. The root `/dev/xvda` stays `true`. Check and fix:
+- **Data-volume durability (all instances):** every instance's 500 GB `/dev/sdf` → `/data` volume (Mongo + bundle) must be **`DeleteOnTermination=false`** — it holds the only copy of that instance's prediction history, and Mongo is never re-seeded. An instance launched from an **AMI clone inherits `true`**, which is silent: the instance runs fine and only loses the history if it is ever terminated. Found that way on `ds-oba-fused-gps` (`i-0a45277b7b11ea8be`, built from the primary's AMI 2026-08-18) and corrected 2026-09-01; prod and `ds-oba-filtered` were already `false`. The root `/dev/xvda` stays `true`. Check and fix:
   ```
   aws ec2 describe-instances --instance-ids <id> \
     --query 'Reservations[].Instances[].BlockDeviceMappings[].[DeviceName,Ebs.DeleteOnTermination]' --output text
@@ -92,7 +92,7 @@ All app ports (8081/8082/8083, broker 5566/5567, predictions-time 5568, Mongo 27
 - **IAM:** instance profile `oba-nyc-ec2-profile` / role `oba-nyc-ec2-role` (SSM core + read `/oba/*` + write `/oba/predictions/weights` + read the S3 bundle bucket + write `s3://oba-ec2-predictions/*`, the dedicated bucket shared with D&A, and the legacy `s3://mtalirr/oba-ec2-predictions/*` — both via inline policy `oba-s3-predictions-archive-write`). Deploy role `oba-nyc-gha-deploy` (GitHub OIDC → `ssm:SendCommand` on this instance).
 - **SSM Parameter Store:** `/oba/rabbitmq/*` (feed creds — SecureString user/pass), `/oba/predictions/weights` = `20/40/40`, `/oba/uts/s3/{accessKey,secretKey}` (`digital-services` in `151844622248` — reads the UTS crew roster *and* the YardTrek pullout feed; passed to predictions as `CloudWatchKey/Secret`, which is what `AWSS3Helper` reads).
 - **S3:** `oba-nyc-bundles-032610139471` (bundle transfer: `2026Jun_Manhattan_C6/`, `wholeMTA-C6-src/`).
-- **Repos** (push to `nymta` only): both deploy from `ds/ec2-deploy` — `nymta/onebusaway-nyc` and `nymta/onebusaway-nyc-predictions`. Cloned on the host under `/opt/oba` via per-repo read-only deploy keys.
+- **Repos** (push to `nymta` only): `nymta/onebusaway-nyc` and `nymta/onebusaway-nyc-predictions`. The shared branch is `ds/main`; what each instance runs is in [`ec2/INSTANCES.md`](ec2/INSTANCES.md). Cloned on the host under `/opt/oba` via per-repo read-only deploy keys.
 
 ---
 
@@ -102,67 +102,45 @@ Host `/opt/oba` (user `oba`): the two repo clones, wrapper scripts `run-{broker,
 
 **systemd units** (Restart=always): `oba-broker` → `oba-inference` → `oba-predictions` → `oba-gtfsrt` → `oba-predictions-archiver`, plus the independent `oba-cs-gps-publisher` (§below, prod only), oneshot `oba-weights` (PartOf predictions) and **`oba-monitor.timer`** (every 2 min → CloudWatch, see §8). Mongo runs as the `oba-mongo` Docker container (`mongo:4.4`, WT cache 6 GB, bound 127.0.0.1). `nginx` is a system service.
 
-- **Deploy:** GitHub Action `.github/workflows/deploy.yml` (`workflow_dispatch`, modes `deploy` | `set-weights`) → OIDC role → `aws ssm send-command` runs `/opt/oba/deploy.sh`. `deploy.sh deploy [<main-ref> [<predictions-ref>]]` git-pulls/checks out both repos, rebuilds broker + vehicle-tracking(+webapp) + gtfsrt(+webapp) + predictions-common(+webapp), restarts, smoke-checks.
+- **Deploy:** GitHub Action `.github/workflows/deploy.yml` (`workflow_dispatch`, modes `deploy` | `set-weights`) → OIDC role → `aws ssm send-command` runs `/opt/oba/deploy.sh`. `deploy.sh deploy <main-ref> <predictions-ref>` checks out both repos, rebuilds broker + vehicle-tracking(+webapp) + gtfsrt(+webapp) + predictions-common(+webapp), restarts, smoke-checks.
 - **⚠️ Restart the WHOLE chain, in dependency order. Never restart `oba-gtfsrt` alone.** Its broker subscription does not survive a solo restart: the service comes back up and logs a listening ReadThread on :5567, but publishes **0 entities indefinitely** while inference stays healthy — so nothing looks broken except the feed. Skipping the upstream units to avoid re-converging the fleet therefore costs far more downtime than the full restart it was meant to avoid (~2 min plus re-convergence). `deploy.sh` already does the full chain; do not hand-optimise it.
 - **Tune weights:** `deploy.sh set-weights S H R` (validates sum=100, updates the SSM param, live-POSTs) — no restart.
 - **Tune the deadband:** edit `-Doba.deadband.*` in `/opt/oba/run-inference.sh`, `systemctl restart oba-inference` (no rebuild). Widen `minMeters`→15 or `minIntervalSec`→7 to shed load; lower for finer cadence.
 - **Tune load-shedding:** edit `-Doba.shed.maxAgeSec` in `/opt/oba/run-inference.sh` + `systemctl restart oba-inference`. Lower (e.g. 30 s) → tighter freshness cap + more shedding; `0` disables it.
 - **CS filtered-AVL publisher:** `oba-cs-gps-publisher` runs `cs-gps-publisher.py`, a ZMQ `SUB` on `queue.staging.obanyc.com:5564` (topic `bhs_queue`) that republishes BusTech's **~28 s upstream-filtered** AVL **verbatim** to the RabbitMQ exchange/stream `nyct.bustech.gps-filtered` (`x-max-age=5m`), as `data-pusher`. It exists because that queue is source-IP allowlisted to **Elastic IPs only**, so ephemeral-IP instances cannot subscribe directly; prod fans it out over the broker instead. From there data-archiver's `bustechGpsFiltered` feed lands it in `s3://mtalirr/data-archiver/bustechGpsFiltered/`, which is what `run-replay.sh --prefix` reads. Opt-in per host via `OBA_CSPUB_ENABLED=1` in `/opt/oba/env-local.sh`. **Safe to restart on its own** — it feeds no OBA service on this host, the second exception to the full-chain rule above (but the 5-minute stream retention means a long outage is an unrecoverable gap). Details in [`local-loop/ec2/README.md`](ec2/README.md).
-- **Dispatcher snapshot archivers** (`oba-nyc-filtered` only): `oba-yardtrek-live-archiver` and `oba-bustrek-live-archiver` (both `run-snapshot-archiver.sh <name>`) copy every version of Yard Trek's and Bus Trek's live S3 snapshots, gzipped, to `s3://ds-oba/replay/prediction/dispatcher-actions/{yardtrek,bustrek}-live/`. Neither source keeps history, so an outage is an unrecoverable gap. **Safe to restart on their own** — they feed no OBA service. Sources, role, install and health: [`local-loop/DISPATCHER-ACTIONS-CHANGES.md`](DISPATCHER-ACTIONS-CHANGES.md).
-- **Shadow dispatcher-actions engine** (`oba-nyc-filtered` only): `oba-shadow-predictions`, `oba-shadow-archiver` and `oba-shadow-sync.timer` run a second predictions webapp from the predictions repo's `timothy/dispatcher-actions` branch, entirely under `/data/shadow`, on ports nothing reads (jetty 8092, ZMQ 5578–5580). **Safe to stop or restart on its own** — it shares only the broker's `:5567` and Mongo's process. Layout, install and checks: [`local-loop/ec2/shadow/README.md`](ec2/shadow/README.md).
-- **Inference S3 archiver:** `oba-inference-archiver` runs `inference-archiver.py` (host-only, not yet in the `ec2/` snapshot), a passive ZMQ `SUB` on `:5567` (topic `inference_queue`) that writes hourly `queueInference_YYYY-MM-DD_HH-00-00.zip` to `s3://mtalirr/oba-ec2-inference/<prefix>`. v1 writes the bare prefix; `oba-nyc-filtered` (v3) writes `v3-filtered/` since 2026-11-05 (`OBA_INF_ARCHIVER_S3_PREFIX` in its `env-local.sh`), which is the input a replay of a shadow day reads. Another host must set its own prefix before enabling the unit, or its hours land in v1's archive. **Safe to restart on its own.**
-- **Predictions S3 archiver:** `oba-predictions-archiver` runs `predictions-archiver.py`, a passive ZMQ `SUB` on `:5568` (topic `time`) that writes each differential `FeedMessage` as one JSON line, rotates on the UTC hour, and uploads `queuePredictions_YYYY-MM-DD_HH-00-00.zip` to `s3://oba-ec2-predictions/<prefix>/` — the dedicated bucket shared with D&A, byte-compatible with BusTech's `s3://obanyc-historical-predictions/`, so the two archives compare hour-for-hour. **One prefix per instance** (`v1/` primary, `v3-filtered/`, `v4-fused-gps/`; `v2-26s-deadband/` frozen — that host became the fused-gps instance), set as `OBA_ARCHIVER_S3_PREFIX` in that host's `/opt/oba/env-local.sh`; the hour key carries no host token, so an instance left on the default writes to the bucket root and instances sharing a prefix overwrite each other. Stop ids are re-prefixed to prod's single `MTA_` namespace (`OBA_ARCHIVER_STOP_ID_AGENCY`, default `MTA`), the only format difference between them. Optional SSM creds: `/oba/predictions/s3-archive/{access_key_id,secret_access_key}`. **Safe to restart on its own** — it touches no feed and appends to the partial hour rather than losing it, the one exception to the full-chain rule above. Details in [`local-loop/ec2/README.md`](ec2/README.md).
+- **Dispatcher snapshot archivers** (`ds-oba-filtered` only): `oba-yardtrek-live-archiver` and `oba-bustrek-live-archiver` (both `run-snapshot-archiver.sh <name>`) copy every version of Yard Trek's and Bus Trek's live S3 snapshots, gzipped, to `s3://ds-oba/replay/prediction/dispatcher-actions/{yardtrek,bustrek}-live/`. Neither source keeps history, so an outage is an unrecoverable gap. **Safe to restart on their own** — they feed no OBA service. Sources, role, install and health: [`local-loop/DISPATCHER-ACTIONS-CHANGES.md`](DISPATCHER-ACTIONS-CHANGES.md).
+- **Shadow dispatcher-actions engine** (`ds-oba-filtered` only): `oba-shadow-predictions`, `oba-shadow-archiver` and `oba-shadow-sync.timer` run a second predictions webapp from the predictions repo's `timothy/dispatcher-actions` branch, entirely under `/data/shadow`, on ports nothing reads (jetty 8092, ZMQ 5578–5580). **Safe to stop or restart on its own** — it shares only the broker's `:5567` and Mongo's process. Layout, install and checks: [`local-loop/ec2/shadow/README.md`](ec2/shadow/README.md).
+- **Inference S3 archiver:** `oba-inference-archiver` runs `inference-archiver.py`, a passive ZMQ `SUB` on `:5567` (topic `inference_queue`) that writes hourly `queueInference_YYYY-MM-DD_HH-00-00.zip` to `s3://mtalirr/<OBA_INF_ARCHIVER_S3_PREFIX>`. On where `OBA_INF_ARCHIVER_ENABLED=1`; each host needs its own prefix, or its hours overwrite another's. **Safe to restart on its own.**
+- **Predictions S3 archiver:** `oba-predictions-archiver` runs `predictions-archiver.py`, a passive ZMQ `SUB` on `:5568` (topic `time`) that writes each differential `FeedMessage` as one JSON line, rotates on the UTC hour, and uploads `queuePredictions_YYYY-MM-DD_HH-00-00.zip` to `s3://oba-ec2-predictions/<prefix>/` — the dedicated bucket shared with D&A, byte-compatible with BusTech's `s3://obanyc-historical-predictions/`, so the two archives compare hour-for-hour. **One prefix per instance** ([`ec2/INSTANCES.md`](ec2/INSTANCES.md)), set as `OBA_ARCHIVER_S3_PREFIX` in that host's `/opt/oba/env-local.sh`; the hour key carries no host token, so an instance left on the default writes to the bucket root and instances sharing a prefix overwrite each other. Stop ids are re-prefixed to prod's single `MTA_` namespace (`OBA_ARCHIVER_STOP_ID_AGENCY`, default `MTA`), the only format difference between them. Optional SSM creds: `/oba/predictions/s3-archive/{access_key_id,secret_access_key}`. **Safe to restart on its own** — it touches no feed and appends to the partial hour rather than losing it, the one exception to the full-chain rule above. Details in [`local-loop/ec2/README.md`](ec2/README.md).
 - **Resize instance:** stop → `modify-instance-attribute --instance-type` → start (EBS + EIP persist, so the hostname is unchanged; ~2 min of feed outage). **Stop the OBA units and `docker stop oba-mongo` first** so Mongo closes cleanly — it holds the only copy of the prediction history. Heaps need not change (the workload is CPU-bound); size Mongo's WT cache to the new RAM.
 - **Refresh the bundle** (new pick): upload GTFS+STIF → S3, pull to `/data/bundle-src`, author `bundle-*.xml`, build with `FederatedTransitDataBundleCreatorMain`, move the new bundle into `/data/oba-bundle`, archive the old one, restart.
 - **Interactive admin:** `aws ssm start-session --target i-0386b6bb8338b2f67` (needs the session-manager-plugin locally) or scripted `aws ssm send-command`.
 
 ---
 
-## 6b. The three instances, and deploying to one of them
+## 6b. The instances, and deploying to one of them
 
-All three run the **identical tree** from `ds/ec2-deploy`. What makes them different is one
-untracked file per host, `/opt/oba/env-local.sh` — tracked copies and the drift check live in
-[`local-loop/ec2/env-local/`](ec2/env-local/).
-
-| instance | id | input stream | deadband | archive prefix | publisher | public :80 |
-|---|---|---|---|---|---|---|
-| `oba-nyc-prod` | `i-0386b6bb8338b2f67` | `nyct.bustech.gps` | 10 m / 7 s / 30 s | `v1/` | yes | yes (EIP 52.70.255.34) |
-| `oba-nyc-filtered` | `i-0d78f39b83d961f5c` | `nyct.bustech.gps-filtered` | **off** | `v3-filtered/` | no | no |
-| `oba-nyc-fused-gps` | `i-0a45277b7b11ea8be` | `nyct.bus.fused-gps` | 10 m / 7 s / 30 s | `v4-fused-gps/` | no | no |
-
-Another instance, outside the shared tree: `oba-nyc-dispatcher` (`i-0dcf1fc4e88c347ff`, input
-`nyct.bustech.gps-filtered`, no deadband, archive prefix `v7-dispatcher-actions/`) runs the
-`timothy/dispatcher-actions` branch of both repos with the predictions engine's dispatcher adjustments on. Its
-runbook is [`local-loop/ec2/dispatcher/README.md`](ec2/dispatcher/README.md).
-
-Dashboards are named after the instance; alarms use the `oba-` / `oba-filtered-` / `oba-fused-gps-`
-prefixes. `oba-nyc-fused-gps` was `oba-nyc-cadence30` (26 s deadband, prefix `v2-26s-deadband/`)
-until the 2026-09-01 cutover; that prefix keeps its history but takes no new uploads.
+The list of instances, what each runs and what it is compared with: [`ec2/INSTANCES.md`](ec2/INSTANCES.md). Per-host
+settings: [`ec2/env-local/`](ec2/env-local/). Launching one: [`ec2/clone/README.md`](ec2/clone/README.md).
 
 ### Deploy to a specific instance
-
-**The GitHub Action reaches `oba-nyc-prod` only.** Its target is the repo variable
-`vars.OBA_INSTANCE_ID` (`deploy.yml:54`) rather than a workflow input, and the deploy role
-`oba-nyc-gha-deploy` scopes `ssm:SendCommand` to that one instance ARN — pointing the variable
-elsewhere yields `AccessDenied`. `deploy.yml` is also absent from the repo default branch, so
-`workflow_dispatch` offers no Run button at all (see §11). Every instance deploy to date has gone
-through the CLI path below.
 
 ```
 aws ssm send-command --instance-ids <instance-id> \
   --document-name AWS-RunShellScript --timeout-seconds 3600 \
-  --parameters 'commands=["/opt/oba/deploy.sh deploy ds/ec2-deploy ds/ec2-deploy"]'
+  --parameters 'commands=["/opt/oba/deploy.sh deploy <main-ref> <predictions-ref>"]'
 ```
 
-Both refs default to `ds/ec2-deploy` if omitted, but pass them explicitly — `deploy.sh` runs
-`git checkout`, so this is also how an instance is moved back onto the shared branch. The command
-rebuilds and restarts the full chain (~several minutes plus fleet re-convergence); poll it with
-`aws ssm get-command-invocation --command-id <id> --instance-id <id>`.
+Both refs are required: a tag, a branch on origin, or a commit. `deploy.sh` checks the commit out detached, rebuilds,
+and restarts the full chain (several minutes, plus the time for the fleet to re-converge). It stops before the restart if a
+checkout or a build fails. Mongo is untouched. Poll with `aws ssm get-command-invocation`.
 
-**Mongo is untouched by a deploy** — only the five OBA units restart, never the `oba-mongo`
-container. To make the Action work for every instance you need three things, none of which are
-done: `deploy.yml` on the default branch, the deploy role widened to all three instance ARNs, and
-an `instance` input plus per-instance `concurrency` in place of the global `oba-prod-deploy` lock.
+A host whose `/opt/oba/deploy.sh` predates this (every host as of 2026-12-22) cannot deploy a tag: install the new
+`deploy.sh` on it first, and bring its `env-local.sh` up to the tracked copy.
+
+**The GitHub Action reaches `ds-oba` (v1) only:** its target is the repo variable `OBA_INSTANCE_ID` and its role may
+only command that instance. `deploy.yml` is also not on the default branch, so it has no Run button. Every deploy to
+date has used the command above.
 
 ### After any deploy or config change, verify against the process
 

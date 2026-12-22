@@ -11,11 +11,9 @@ on:
         options: [deploy, set-weights]
         default: deploy
       ref:
-        description: "git ref/branch to deploy (main repo)"
-        default: ds/ec2-deploy
+        description: "tag, branch or commit to deploy (main repo); required for deploy"
       predictions_ref:
-        description: "git ref/branch to deploy (predictions repo)"
-        default: ds/ec2-deploy
+        description: "tag, branch or commit to deploy (predictions repo); required for deploy"
       schedule:
         description: "SCHEDULE weight % (set-weights)"
         default: "20"

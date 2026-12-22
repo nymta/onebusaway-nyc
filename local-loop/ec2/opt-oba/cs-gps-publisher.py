@@ -10,9 +10,9 @@ publishes each message body **verbatim** to a RabbitMQ exchange, so that:
   * data-archiver can archive it to s3://mtalirr/data-archiver/<feed>/ , which is what
     run-replay.sh reads (replay is fed from S3, never from a queue).
 
-Only hosts whose egress is an allowlisted Elastic IP can reach the source queue -- oba-nyc-prod
-(52.70.255.34) is one, ephemeral-IP hosts time out -- which is why this runs on prod and fans out
-over RabbitMQ rather than each instance subscribing directly.
+Only hosts whose egress is an allowlisted Elastic IP can reach the source queue (others time out),
+which is why one instance runs this and fans out over RabbitMQ rather than each subscribing
+directly. INSTANCES.md says which; two at once would publish every message twice.
 
 The source is a ZMTP/1.0-era PUB socket, but libzmq 4.x negotiates with it natively (verified
 pyzmq 27.2 / libzmq 4.3.5 against this endpoint), so this is a plain zmq.SUB.

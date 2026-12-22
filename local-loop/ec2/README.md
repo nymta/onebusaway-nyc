@@ -1,7 +1,8 @@
 # EC2 host config (committed snapshot)
 
 On-host configuration for the whole-MTA GTFS-RT deployment (see `../EC2-DEPLOYMENT.md`),
-committed for reproducibility. Captured from EC2 `i-0386b6bb8338b2f67` as it runs.
+committed for reproducibility. **Which instances exist and what each runs: [`INSTANCES.md`](INSTANCES.md).** Releases:
+[`RELEASES.md`](RELEASES.md). Launching one: [`clone/README.md`](clone/README.md).
 
 **No secrets in here.** RabbitMQ feed credentials are fetched at runtime from **SSM Parameter
 Store** (`/oba/rabbitmq/*`, plus `/rabbitmq/data-pusher/prod/password` for the publisher below) by
@@ -15,6 +16,7 @@ live only in `~oba/.ssh` on the host and are deliberately excluded.
 | `opt-oba/env-common.sh` | `/opt/oba/env-common.sh` | shared env + `gp()` (SSM param fetch) |
 | `opt-oba/run-{broker,inference,predictions,gtfsrt,predictions-archiver}.sh` | `/opt/oba/` | service launchers (invoked by the systemd units) |
 | `opt-oba/predictions-archiver.py` | `/opt/oba/predictions-archiver.py` | ZMQ :5568 → hourly `queuePredictions_*.zip` → S3 |
+| `opt-oba/{inference,gtfsrt}-archiver.py`, `opt-oba/run-{inference,gtfsrt}-archiver.sh` | `/opt/oba/` | hourly zips of the inference stream (ZMQ :5567) → `mtalirr`, and of the published GTFS-RT feed (:8083) → `<predictions prefix>/gtfsrt/`. Installed everywhere, on where `env-local.sh` says so |
 | `opt-oba/run-snapshot-archiver.sh` | `/opt/oba/run-snapshot-archiver.sh` | Bus Trek / Yard Trek live snapshot → `ds-oba …/dispatcher-actions/<name>-live/` (units `oba-{bustrek,yardtrek}-live-archiver`, optional overrides in `/etc/default/<unit>`; see `../DISPATCHER-ACTIONS-CHANGES.md`) |
 | `opt-oba/cs-gps-publisher.py` | `/opt/oba/cs-gps-publisher.py` | ZMQ :5564 → RabbitMQ `nyct.bustech.gps-filtered` (opt-in; see below) |
 | `opt-oba/run-cs-gps-publisher.sh` | `/opt/oba/run-cs-gps-publisher.sh` | launcher for the above |
@@ -49,9 +51,7 @@ compared offline hour-for-hour.
 - **Hourly rotation:** on the first message of a new UTC hour, zip to
   `queuePredictions_YYYY-MM-DD_HH-00-00.zip` (prod's layout) and upload to
   `s3://oba-ec2-predictions/$OBA_ARCHIVER_S3_PREFIX/` — the dedicated bucket shared with D&A.
-  One prefix per instance: `v1/` (primary, ~11 s deadband), `v3-filtered/` (28 s input parity),
-  `v4-fused-gps/` (v1's deadband on `nyct.bus.fused-gps`). `v2-26s-deadband/` is frozen — that
-  host became the fused-gps instance, so the prefix keeps its history but takes no new uploads.
+  One prefix per instance, listed in [`INSTANCES.md`](INSTANCES.md).
   The hour key carries no host token, so **every instance must set its own
   `OBA_ARCHIVER_S3_PREFIX` in `/opt/oba/env-local.sh`** — two instances sharing a prefix silently
   overwrite each other's zips. Nothing writes to the bucket root as of 2026-08-21.
@@ -71,7 +71,7 @@ compared offline hour-for-hour.
 ### CS filtered-AVL publisher (`cs-gps-publisher.py`)
 
 Republishes the **~28 s upstream-filtered** AVL feed onto RabbitMQ so hosts without an allowlisted
-Elastic IP can consume it. Deployed 2026-08-20 on `i-0386b6bb8338b2f67`.
+Elastic IP can consume it. Runs on `ds-oba` (v1) since 2026-08-20; to move to `ds-oba-main` (below).
 
 - **Why it exists:** `queue.staging.obanyc.com:5564` is source-IP allowlisted to **Elastic IPs only**
   — prod and `runner-al23` connect instantly, every ephemeral-IP host times out. Rather than move an
@@ -92,6 +92,43 @@ Elastic IP can consume it. Deployed 2026-08-20 on `i-0386b6bb8338b2f67`.
   `MemoryMax=2G` / `CPUQuota=200%` so it cannot threaten the reference deployment on the same host.
 - **Caveat:** `x-max-age=5m` means an archiver outage over 5 minutes is a permanent hole — the source
   is a PUB socket with no offset to rewind.
+
+### Moving the publisher
+
+v3 and dispatcher get their GPS from this publisher, so v1 cannot be retired until it moves to `ds-oba-main`. The
+source only answers allowlisted addresses. v1's Elastic IP is on the list; the spare one is not (tested 2026-12-22:
+three timeouts, while v1 connected at once). So the publisher moves together with v1's address.
+
+**data-pusher and data-archiver follow the address to main**, on purpose and with no change to them: both poll v1's
+hostname. From the swap on, `nyct.bus.gtfs-rt.ds-oba` and the `obaEc2*` archives hold main's feed, with `SKIPPED` and
+`CANCELED` in it. Record the time of the swap in [`INSTANCES.md`](INSTANCES.md).
+
+Before starting: main has run on a temporary address for at least a day, one rush hour included; its feed is fresh, its
+bus count is close to `ds-oba-fused-gps`'s, and its three archives are uploading. Do the swap overnight. Never run two
+publishers at once: every message would be published twice, into the live instances and the replay archive.
+
+1. **On v1, stop the publisher:** set `OBA_CSPUB_ENABLED=0` in `/opt/oba/env-local.sh`, then
+   `systemctl disable --now oba-cs-gps-publisher`.
+2. **From a laptop, swap the addresses** (`V1` and `MAIN` are instance ids, `V1_IP` and `SPARE_IP` the Elastic IPs):
+
+   ```bash
+   alloc(){ aws ec2 describe-addresses --public-ips $1 --query 'Addresses[0].AllocationId' --output text; }
+   aws ec2 associate-address --allocation-id $(alloc $V1_IP) --instance-id $MAIN --allow-reassociation
+   aws ec2 associate-address --allocation-id $(alloc $SPARE_IP) --instance-id $V1 --allow-reassociation
+   ```
+3. **On main, test the source, then start the publisher:**
+   `timeout 10 bash -c '</dev/tcp/queue.staging.obanyc.com/5564' && echo reachable`; set `OBA_CSPUB_ENABLED=1`, then
+   `systemctl enable --now oba-cs-gps-publisher`.
+4. **On v1, `systemctl restart nginx`:** the two services hold open connections to v1 and could go on reading it.
+5. **Check:** the publisher's log (`journalctl -u oba-cs-gps-publisher -n 3`) shows `received` equal to `published` and
+   no drops; v3 and dispatcher have fresh GPS; main's `/var/log/nginx/access.log` shows both services; v1's GPS
+   connection has recovered.
+6. Update the two tracked `env-local/` files and [`INSTANCES.md`](INSTANCES.md).
+
+Expected, not measured: under two minutes without new filtered GPS, which leaves the same gap in the replay archive;
+v1's feed goes briefly stale while its GPS connection recovers.
+
+To go back: stop the publisher on main, swap the addresses back, start it on v1, restart nginx on main.
 
 ## Per-host overrides (`/opt/oba/env-local.sh`)
 

@@ -1,0 +1,17 @@
+# Releases of `ds/main`
+
+One row per deploy to `ds-oba-main`, newest first. The same tag goes on both repos. One change per release, so a move
+in the numbers has one cause.
+
+| Tag | Deployed (UTC) | Inference Repo | Predictions repo | Change |
+|---|---|---|---|---|
+| `main-2026-12-22` | not yet | | | First release: fused GPS input plus dispatcher actions |
+
+## Making a release
+
+1. Merge the change to `ds/main`. If only one repo changed, tag the other at its current head anyway.
+2. Tag both repos and push: `git tag -a main-YYYY-MM-DD -m "<change>" && git push origin main-YYYY-MM-DD`.
+3. Deploy: `/opt/oba/deploy.sh deploy main-YYYY-MM-DD main-YYYY-MM-DD` over SSM.
+4. Check the running processes (`../EC2-DEPLOYMENT.md` §6b), then add the row here and update `INSTANCES.md`.
+
+Roll back by deploying the previous tag.
