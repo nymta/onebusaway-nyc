@@ -6,15 +6,14 @@ code. What each instance is for: [`../INSTANCES.md`](../INSTANCES.md).
 **These are tracked copies, not installed by a deploy.** `deploy.sh` leaves `/opt/oba/env-local.sh` alone so that a host
 keeps its identity. Change both together. No secrets here: credentials come from SSM Parameter Store at runtime.
 
-**Differences on 2026-12-22, to settle at each host's next deploy.** `ds-oba-main` and `ds-oba-dispatcher` still set
-`adjustments.skipSpansFile` and the other retired dispatcher settings, because the code they run reads some of them.
-`ds-oba-main` and `ds-oba-fused-gps` set `OBA_INFERENCE_JVM_OPTS` for the inference hotfix (`../INSTANCES.md`). The three
-older hosts do not have the archiver switches (`OBA_INF_ARCHIVER_ENABLED`, `OBA_GTFSRT_ARCHIVER_ENABLED`); `deploy.sh`
-stops if the inference archiver is on without a prefix.
+As of 2026-12-22 `ds-oba-filtered` and `ds-oba-fused-gps` do not have the archiver switches (`OBA_INF_ARCHIVER_ENABLED`,
+`OBA_GTFSRT_ARCHIVER_ENABLED`). Add them before each one's next deploy; `deploy.sh` stops if the inference archiver is on
+without a prefix.
 
 | Switch | Effect at deploy |
 |---|---|
 | `OBA_INF_ARCHIVER_ENABLED`, `OBA_GTFSRT_ARCHIVER_ENABLED` | `1` turns the archiver on, `0` off, unset leaves it as it is |
+| `OBA_INFERENCE_JVM_OPTS` | extra JVM options for inference; sets the thread count on `ds-oba-main` and `ds-oba-fused-gps`. Unset, inference uses 20 threads per core |
 | `OBA_CSPUB_ENABLED` | `1` runs the filtered-GPS publisher; anything else stops it. Exactly one instance has `1` |
 
 ## Check a host against its file

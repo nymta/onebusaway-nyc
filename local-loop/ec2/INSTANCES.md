@@ -25,10 +25,10 @@ feed before that and main's after it, with `SKIPPED` and `CANCELED` in them.
 every instance since 2026-12-22 21:04 UTC, 20/40/40 before. Do not compare accuracy across that time. `ds-oba-main`
 predicted from the schedule alone until 20:59 UTC that day, so its first usable day is 2026-12-23.
 
-**Hotfix on `ds-oba-main` (since 2026-12-22 21:59 UTC) and `ds-oba-fused-gps` (23:23 UTC), not in any tag:** one random
+**Hotfix on `ds-oba-main` (since 2026-12-22 21:59 UTC) and `ds-oba-fused-gps` (23:23 UTC), installed by hand:** one random
 generator per inference thread (`ParticleFactoryImpl`), and 82 inference threads instead of 20 per core
-(`OBA_INFERENCE_JVM_OPTS` in `env-local.sh`). A deploy of a tag or baseline undoes both: it replaces the jar and the
-launcher that reads the setting. Undo by hand with `/data/hotfix-rng/undo.sh` on the host.
+(`OBA_INFERENCE_JVM_OPTS` in `env-local.sh`). Both are on `ds/main` but not in `main-2026-12-22` or the baseline: deploying
+either undoes them, and a later release keeps them. Undo by hand with `/data/hotfix-rng/undo.sh` on the host.
 
 **Sizes.** `ds-oba-main` and `ds-oba-fused-gps` are c7i.16xlarge (64 vCPU), resized from c7i.12xlarge on 2026-12-22 at
 22:22 and 22:49 UTC to stop the dropped GPS below; the other two are c7i.12xlarge (48). Each resize left a gap of a few

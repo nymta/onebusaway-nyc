@@ -106,7 +106,19 @@ public class ParticleFactoryImpl implements ParticleFactory<Observation> {
     }
   }
 
-  static private Random localRandom = new Random();
+  /**
+   * One generator per thread: java.util.Random.nextGaussian() is synchronized, so a generator shared by all
+   * processing threads makes them wait for each other under load. Once setSeed has been called, all threads use
+   * one shared generator, so a seeded run draws the same sequence as before.
+   */
+  private static final ThreadLocal<Random> perThreadRandom = new ThreadLocal<Random>() {
+    @Override
+    protected Random initialValue() {
+      return new Random();
+    }
+  };
+
+  private static volatile Random seededRandom = null;
 
   synchronized public static void setSeed(long seed) {
     if (!ParticleFilter.getReproducibilityEnabled()) {
@@ -114,11 +126,12 @@ public class ParticleFactoryImpl implements ParticleFactory<Observation> {
     } else {
       threadLocalRng = new LocalRandomDummy(seed);
     }
-    localRandom.setSeed(seed);
+    seededRandom = new Random(seed);
   }
 
   public static Random getLocalRng() {
-    return localRandom;
+    final Random seeded = seededRandom;
+    return seeded != null ? seeded : perThreadRandom.get();
   }
 
   public static ThreadLocal<RandomStream> getThreadLocalRng() {

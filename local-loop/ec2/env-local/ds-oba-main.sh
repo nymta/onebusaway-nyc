@@ -12,6 +12,10 @@ export OBA_DEADBAND_MIN_METERS=10
 export OBA_DEADBAND_MIN_INTERVAL_SEC=7
 export OBA_DEADBAND_MAX_AGE_SEC=30
 
+# 82 inference threads instead of 20 per core: sizes the pool as if for 4 cores, and keeps garbage collection and
+# compilation at the full machine's size.
+export OBA_INFERENCE_JVM_OPTS="-XX:ActiveProcessorCount=4 -XX:ParallelGCThreads=33 -XX:ConcGCThreads=8 -XX:CICompilerCount=15 -Djava.util.concurrent.ForkJoinPool.common.parallelism=47"
+
 # Archives: predictions, inference and the published GTFS-RT feed, each under this instance's own prefix.
 export OBA_ARCHIVER_S3_PREFIX=main
 export OBA_INF_ARCHIVER_S3_PREFIX=oba-ec2-inference/main

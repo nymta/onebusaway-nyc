@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 source /opt/oba/env-common.sh
-export MAVEN_OPTS="-Xmx30g"
+export MAVEN_OPTS="-Xmx30g ${OBA_INFERENCE_JVM_OPTS:-}"
 cd "$MAIN/onebusaway-nyc-vehicle-tracking-webapp"
 exec mvn -B -P local-ie-testing -DskipTests -Dlicense.skip=true \
   -Die.listener=RabbitMqInputQueueListenerTask \
