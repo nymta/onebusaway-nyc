@@ -5,6 +5,7 @@ in the numbers has one cause.
 
 | Tag | Deployed (UTC) | Inference Repo | Predictions repo | Change |
 |---|---|---|---|---|
+| `main-2026-12-22b` | 2026-12-22 23:32 | `7ae383720` | `1a29a07bd` | Dispatcher actions log which stops are hidden, and the skip-span file is gone; the inference hotfix, on the host by hand since 21:59, is now in the code. No decision changes |
 | `main-2026-12-22` | 2026-12-22 18:29 | `f4bbe1962` | `25a3279a` | First release: fused GPS input plus dispatcher actions |
 
 ## Making a release

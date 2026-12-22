@@ -8,7 +8,7 @@ results: onebusaway-nyc-predictions `replay/docs/DISPATCHER-ACTIONS-STATUS.md`.
 | file here | what |
 |---|---|
 | `log4j2-predictions-dispatcher.xml` | `log4j2-predictions.xml` plus a daily file of the engine's decision lines, `/data/adjustments/logs/adj-<date>.log` |
-| `adjustments-sync.sh`, `oba-adjustments-sync.service`, `.timer` | hourly: decision logs to `s3://ds-oba/replay/prediction/dispatcher-actions/live/<predictions prefix>/`. Up to the release that added the `adj hide` line, `spans/skip-spans.csv` there holds what was hidden |
+| `adjustments-sync.sh`, `oba-adjustments-sync.service`, `.timer` | hourly: decision logs to `s3://ds-oba/replay/prediction/dispatcher-actions/live/<predictions prefix>/`. Until 2026-12-22 23:29 UTC, `spans/skip-spans.csv` there holds what was hidden; since then the `adj hide` log lines do |
 
 Launching an instance: [`../clone/README.md`](../clone/README.md).
 
@@ -19,9 +19,8 @@ Launching an instance: [`../clone/README.md`](../clone/README.md).
 - **Control.** Until 2026-12-22 16:00 UTC, `v6-cancel`: same input, same history, engine off. That instance is retired
   and its archive kept, so the five weeks they share can still be scored. Since then the reference is `v3-filtered`,
   whose shallower weekend history makes weekend comparisons less reliable.
-- **Runs** `cc5cb7ce8` / `8d33b99d`, deployed from `timothy/dispatcher-actions` before `ds/main` existed. `ds/main`
-  starts from those commits.
-- **Redeploys:** 2026-11-18 23:28 UTC, 2026-11-19, 2026-11-20 (twice), and the 2026-12-03 code. What each changed: the
+- **Runs** the engine of `main-2026-12-22b`, with v3's inference code ([`../INSTANCES.md`](../INSTANCES.md)).
+- **Redeploys:** 2026-11-18 23:28 UTC, 2026-11-19, 2026-11-20 (twice), the 2026-12-03 code, and 2026-12-22 23:29 UTC. What each changed: the
   predictions repo's `DISPATCHER-ACTIONS-CHANGES.md`.
 
 **Engine off, instance kept:** remove `OBA_PREDICTIONS_EXTRA_OPTS` from `/opt/oba/env-local.sh` and restart the chain.

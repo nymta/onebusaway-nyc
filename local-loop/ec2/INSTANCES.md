@@ -8,9 +8,9 @@ that launches, redeploys or retires an instance. Releases of `ds/main`: [`RELEAS
 | Instance (AWS `Name` tag) | Purpose | Input, deadband | Code: Inference Repo / predictions repo | Compare with |
 |---|---|---|---|---|
 | `ds-oba-filtered` (v3) | Baseline: BusTech's 28 s feed, prod's cadence | `nyct.bustech.gps-filtered`, off | `557c3c4d1` / `6cb3f978` | prod |
-| `ds-oba-fused-gps` (v4) | Fused GPS alone | `nyct.bus.fused-gps`, 10 m / 7 s / 30 s | `557c3c4d1` / `6cb3f978`, plus the inference hotfix below | v1 (same deadband), to 2026-12-22 |
-| `ds-oba-dispatcher` (v7) | Dispatcher actions alone | `nyct.bustech.gps-filtered`, off | `cc5cb7ce8` / `8d33b99d` | `v6-cancel` to 2026-12-22, then v3 |
-| `ds-oba-main` | Our best current combination, long-running: fused GPS plus dispatcher actions. Launched 2026-12-22 as a clone of dispatcher | `nyct.bus.fused-gps`, 10 m / 7 s / 30 s | `main-2026-12-22` of `ds/main`, plus the inference hotfix below | dispatcher (adds fused), v4 (adds dispatcher actions), v3 (both) |
+| `ds-oba-fused-gps` (v4) | Fused GPS alone | `nyct.bus.fused-gps`, 10 m / 7 s / 30 s | `557c3c4d1` / `6cb3f978`, plus the inference fix below | v1 (same deadband), to 2026-12-22 |
+| `ds-oba-dispatcher` (v7) | Dispatcher actions alone | `nyct.bustech.gps-filtered`, off | `b1e5af9a2` / `main-2026-12-22b` since 2026-12-22 23:29 UTC (inference code as v3's) | `v6-cancel` to 2026-12-22, then v3 |
+| `ds-oba-main` | Our best current combination, long-running: fused GPS plus dispatcher actions. Launched 2026-12-22 as a clone of dispatcher | `nyct.bus.fused-gps`, 10 m / 7 s / 30 s | `main-2026-12-22b` of `ds/main` | dispatcher (adds fused), v4 (adds dispatcher actions), v3 (both) |
 
 `557c3c4d1` / `6cb3f978` is the baseline code, tagged `baseline-2026-10-20` in both repos.
 
@@ -25,10 +25,11 @@ feed before that and main's after it, with `SKIPPED` and `CANCELED` in them.
 every instance since 2026-12-22 21:04 UTC, 20/40/40 before. Do not compare accuracy across that time. `ds-oba-main`
 predicted from the schedule alone until 20:59 UTC that day, so its first usable day is 2026-12-23.
 
-**Hotfix on `ds-oba-main` (since 2026-12-22 21:59 UTC) and `ds-oba-fused-gps` (23:23 UTC), installed by hand:** one random
-generator per inference thread (`ParticleFactoryImpl`), and 82 inference threads instead of 20 per core
-(`OBA_INFERENCE_JVM_OPTS` in `env-local.sh`). Both are on `ds/main` but not in `main-2026-12-22` or the baseline: deploying
-either undoes them, and a later release keeps them. Undo by hand with `/data/hotfix-rng/undo.sh` on the host.
+**Inference fix on `ds-oba-main` (since 2026-12-22 21:59 UTC) and `ds-oba-fused-gps` (23:23 UTC):** one random generator per
+inference thread (`ParticleFactoryImpl`), and 82 inference threads instead of 20 per core (`OBA_INFERENCE_JVM_OPTS` in
+`env-local.sh`). Main has it from its release. On `ds-oba-fused-gps` it was installed by hand on the baseline code, so
+deploying the baseline there undoes it; undo by hand with `/data/hotfix-rng/undo.sh`. Do not run the copy of that script on
+`ds-oba-main`: it puts back older files.
 
 **Sizes.** `ds-oba-main` and `ds-oba-fused-gps` are c7i.16xlarge (64 vCPU), resized from c7i.12xlarge on 2026-12-22 at
 22:22 and 22:49 UTC to stop the dropped GPS below; the other two are c7i.12xlarge (48). Each resize left a gap of a few
