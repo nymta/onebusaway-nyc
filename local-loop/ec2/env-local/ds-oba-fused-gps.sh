@@ -16,6 +16,10 @@ export OBA_DEADBAND_MAX_AGE_SEC=30
 # run-inference.sh from ds/ec2-deploy; on the retired timothy/ec2-30s script this line was inert.
 export OBA_RMQ_STREAM_NAME=nyct.bus.fused-gps
 
+# 82 inference threads instead of 20 per core: sizes the pool as if for 4 cores, and keeps garbage collection and
+# compilation at the full machine's size.
+export OBA_INFERENCE_JVM_OPTS="-XX:ActiveProcessorCount=4 -XX:ParallelGCThreads=33 -XX:ConcGCThreads=8 -XX:CICompilerCount=15 -Djava.util.concurrent.ForkJoinPool.common.parallelism=47"
+
 export OBA_ARCHIVER_S3_PREFIX=v4-fused-gps
 # Inference archive, under its own prefix: hour keys carry no host name.
 export OBA_INF_ARCHIVER_ENABLED=1

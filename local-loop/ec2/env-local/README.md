@@ -6,13 +6,14 @@ code. What each instance is for: [`../INSTANCES.md`](../INSTANCES.md).
 **These are tracked copies, not installed by a deploy.** `deploy.sh` leaves `/opt/oba/env-local.sh` alone so that a host
 keeps its identity. Change both together. No secrets here: credentials come from SSM Parameter Store at runtime.
 
-As of 2026-12-22 the hosts do not have the archiver switches (`OBA_INF_ARCHIVER_ENABLED`, `OBA_GTFSRT_ARCHIVER_ENABLED`)
-yet, and `ds-oba` has no `OBA_INF_ARCHIVER_S3_PREFIX`. Add them before each host's next deploy; `deploy.sh` stops if
-the inference archiver is on without a prefix.
+As of 2026-12-22 `ds-oba-filtered` and `ds-oba-fused-gps` do not have the archiver switches (`OBA_INF_ARCHIVER_ENABLED`,
+`OBA_GTFSRT_ARCHIVER_ENABLED`). Add them before each one's next deploy; `deploy.sh` stops if the inference archiver is on
+without a prefix.
 
 | Switch | Effect at deploy |
 |---|---|
 | `OBA_INF_ARCHIVER_ENABLED`, `OBA_GTFSRT_ARCHIVER_ENABLED` | `1` turns the archiver on, `0` off, unset leaves it as it is |
+| `OBA_INFERENCE_JVM_OPTS` | extra JVM options for inference; sets the thread count on `ds-oba-main` and `ds-oba-fused-gps`. Unset, inference uses 20 threads per core |
 | `OBA_CSPUB_ENABLED` | `1` runs the filtered-GPS publisher; anything else stops it. Exactly one instance has `1` |
 | `OBA_TDM_HOST` | Hostname of the TDM. All three apps read their configuration and bundles from it, and inference also reads crew assignments. Bundles are downloaded to `/data/oba/bundles/<app>`. Prediction weights are read from the TDM instead of SSM. If unset: the bundle in `/data/oba-bundle`, crew assignments from S3, weights from SSM |
 
@@ -32,7 +33,7 @@ diff <(aws ssm get-command-invocation --command-id $CID --instance-id $ID --quer
 ## Two traps
 
 **The file does nothing unless `env-common.sh` sources it.** The run scripts fall back to defaults rather than fail, so a
-host with an old `env-common.sh` ignores this file and looks healthy. Found on `ds-oba` on 2026-08-21. Check the
+host with an old `env-common.sh` ignores this file and looks healthy. Found on v1 on 2026-08-21. Check the
 process, not the file:
 
 ```

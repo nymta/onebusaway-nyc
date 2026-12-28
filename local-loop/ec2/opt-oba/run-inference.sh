@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 source /opt/oba/env-common.sh
-export MAVEN_OPTS="-Xmx30g"
+export MAVEN_OPTS="-Xmx30g ${OBA_INFERENCE_JVM_OPTS:-}"
 cd "$MAIN/onebusaway-nyc-vehicle-tracking-webapp"
 # If OBA_TDM_HOST is set, crew assignments and configuration are read from the TDM. Values set with setLocalOverride in
 # data-sources.xml override the TDM configuration.
