@@ -95,7 +95,8 @@
         <property name="targetMethod" value="setLocalOverride"/>
         <property name="arguments"><list><value>tds.enableCapi</value><value>false</value></list></property>
     </bean>
-    <!-- Overridden because the URL in the TDM configuration is only reachable from the TDM proxy. -->
+    <!-- The TDM configuration sets this URL to tdm.prod.obanyc.com, which rejects requests from our instances.
+         Send the request through tdm.host (our TDM proxy) instead. -->
     <bean id="tdsStrollerUrl" class="org.springframework.beans.factory.config.MethodInvokingFactoryBean">
         <property name="targetObject" ref="configurationService"/>
         <property name="targetMethod" value="setLocalOverride"/>
