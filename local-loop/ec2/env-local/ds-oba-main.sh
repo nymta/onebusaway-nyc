@@ -12,6 +12,9 @@ export OBA_DEADBAND_MIN_METERS=10
 export OBA_DEADBAND_MIN_INTERVAL_SEC=7
 export OBA_DEADBAND_MAX_AGE_SEC=30
 
+# Private IP of the tdm-proxy instance (repo nymta/tdm-proxy), which forwards requests to CamSys's prod TDM.
+export OBA_TDM_HOST=172.31.1.21
+
 # Archives: predictions, inference and the published GTFS-RT feed, each under this instance's own prefix.
 export OBA_ARCHIVER_S3_PREFIX=main
 export OBA_INF_ARCHIVER_S3_PREFIX=oba-ec2-inference/main
@@ -22,12 +25,9 @@ export OBA_GTFSRT_ARCHIVER_ENABLED=1
 # message twice. Steps: ../README.md, "Moving the publisher".
 export OBA_CSPUB_ENABLED=0
 
-# Dispatcher actions: live Bus Trek and Yard Trek snapshots; the rules are the engine's defaults. The timepoint table
-# is the bundle's TimePoints.obj (the newest, if there are several); without one, skip ranges do not resolve.
-OBA_TIMEPOINTS=$(find "${BUNDLE:-/data/oba-bundle}" -maxdepth 3 -name TimePoints.obj -exec ls -t {} + 2>/dev/null | head -1 || true)
+# Dispatcher actions: live Bus Trek and Yard Trek snapshots; the rules are the engine's defaults.
 export OBA_PREDICTIONS_EXTRA_OPTS="-Dadjustments.source=bustrek,yardtrek \
  -Dadjustments.roleArn=arn:aws:iam::032610139471:role/ds-bustrek-yardtrek-s3-read \
- -Dadjustments.timepointsFile=$OBA_TIMEPOINTS \
  -Dadjustments.skipSpansFile=/data/adjustments/skip-spans.csv"
 
 # The engine's decision lines go to /data/adjustments/logs, synced to S3 hourly.
