@@ -5,6 +5,9 @@ export BUNDLE=/data/oba-bundle
 export JETTY=org.eclipse.jetty:jetty-maven-plugin:9.4.51.v20230217:run
 export MAIN=/opt/oba/onebusaway-nyc
 export PRED=/opt/oba/onebusaway-nyc-predictions
+# Private IP of the tdm-proxy instance (repo nymta/tdm-proxy), which forwards requests to CamSys's prod TDM.
+# To run an instance without the TDM, set this to an empty value in env-local.sh.
+export OBA_TDM_HOST=172.31.1.21
 gp(){ aws ssm get-parameter --name "$1" --with-decryption --query 'Parameter.Value' --output text; }
 # Prints the Maven flags that configure bundle loading for an app.
 # If OBA_TDM_HOST is set, the app downloads bundles from the TDM and loads the most recent one valid for today's date.
