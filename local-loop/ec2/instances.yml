@@ -1,0 +1,96 @@
+# Settings for each OBA instance. The key is the instance's AWS Name tag.
+#
+# tag_prefix  Only release tags that start with this can be deployed to the instance.
+# services    systemd units that a deploy installs, enables and restarts. It does not change any other unit.
+# env         Contents of /opt/oba/env-local.sh, which the scripts in opt-oba/ read. This repo is public: no secrets.
+
+ds-baseline:
+  tag_prefix: baseline-
+  services:
+    - oba-broker.service
+    - oba-inference.service
+    - oba-predictions.service
+    - oba-gtfsrt.service
+    - oba-monitor.timer
+    - oba-predictions-archiver.service
+    - oba-inference-archiver.service
+  env:
+    OBA_RMQ_STREAM_NAME: nyct.bustech.gps-filtered
+    OBA_DEADBAND_ENABLED: "false"
+    OBA_ARCHIVER_S3_PREFIX: v3-filtered
+    OBA_INF_ARCHIVER_S3_PREFIX: oba-ec2-inference/v3-filtered
+
+ds-oba-fused-gps:
+  tag_prefix: main-
+  services:
+    - oba-broker.service
+    - oba-inference.service
+    - oba-predictions.service
+    - oba-gtfsrt.service
+    - oba-monitor.timer
+    - oba-predictions-archiver.service
+    - oba-inference-archiver.service
+  env:
+    OBA_RMQ_STREAM_NAME: nyct.bus.fused-gps
+    OBA_DEADBAND_ENABLED: "true"
+    OBA_DEADBAND_MIN_METERS: "10"
+    OBA_DEADBAND_MIN_INTERVAL_SEC: "7"
+    OBA_DEADBAND_MAX_AGE_SEC: "30"
+    OBA_INFERENCE_JVM_OPTS: >-
+      -XX:ActiveProcessorCount=4
+      -XX:ParallelGCThreads=33
+      -XX:ConcGCThreads=8
+      -XX:CICompilerCount=15
+      -Djava.util.concurrent.ForkJoinPool.common.parallelism=47
+    OBA_ARCHIVER_S3_PREFIX: v4-fused-gps
+    OBA_INF_ARCHIVER_S3_PREFIX: oba-ec2-inference/v4-fused-gps
+
+ds-oba-dispatcher:
+  tag_prefix: main-
+  services:
+    - oba-broker.service
+    - oba-inference.service
+    - oba-predictions.service
+    - oba-gtfsrt.service
+    - oba-monitor.timer
+    - oba-predictions-archiver.service
+    - oba-adjustments-sync.timer
+  env:
+    OBA_RMQ_STREAM_NAME: nyct.bustech.gps-filtered
+    OBA_DEADBAND_ENABLED: "false"
+    OBA_PREDICTIONS_EXTRA_OPTS: >-
+      -Dadjustments.source=bustrek,yardtrek
+      -Dadjustments.roleArn=arn:aws:iam::032610139471:role/ds-bustrek-yardtrek-s3-read
+    OBA_PREDICTIONS_LOG4J: /opt/oba/log4j2-predictions-dispatcher.xml
+    OBA_ARCHIVER_S3_PREFIX: v7-dispatcher-actions
+
+ds-oba-main:
+  tag_prefix: main-
+  services:
+    - oba-broker.service
+    - oba-inference.service
+    - oba-predictions.service
+    - oba-gtfsrt.service
+    - oba-monitor.timer
+    - oba-predictions-archiver.service
+    - oba-inference-archiver.service
+    - oba-gtfsrt-archiver.service
+    - oba-adjustments-sync.timer
+  env:
+    OBA_RMQ_STREAM_NAME: nyct.bus.fused-gps
+    OBA_DEADBAND_ENABLED: "true"
+    OBA_DEADBAND_MIN_METERS: "10"
+    OBA_DEADBAND_MIN_INTERVAL_SEC: "7"
+    OBA_DEADBAND_MAX_AGE_SEC: "30"
+    OBA_INFERENCE_JVM_OPTS: >-
+      -XX:ActiveProcessorCount=4
+      -XX:ParallelGCThreads=33
+      -XX:ConcGCThreads=8
+      -XX:CICompilerCount=15
+      -Djava.util.concurrent.ForkJoinPool.common.parallelism=47
+    OBA_PREDICTIONS_EXTRA_OPTS: >-
+      -Dadjustments.source=bustrek,yardtrek
+      -Dadjustments.roleArn=arn:aws:iam::032610139471:role/ds-bustrek-yardtrek-s3-read
+    OBA_PREDICTIONS_LOG4J: /opt/oba/log4j2-predictions-dispatcher.xml
+    OBA_ARCHIVER_S3_PREFIX: main
+    OBA_INF_ARCHIVER_S3_PREFIX: oba-ec2-inference/main

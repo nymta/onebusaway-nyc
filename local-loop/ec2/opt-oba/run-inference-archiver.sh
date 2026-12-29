@@ -14,7 +14,7 @@ export OBA_INF_ARCHIVER_UPLOAD="${OBA_INF_ARCHIVER_UPLOAD:-true}"
 
 # Hour keys carry no host name, so instances sharing a prefix overwrite each other's hours.
 if [ "$OBA_INF_ARCHIVER_UPLOAD" != "false" ] && [ -z "$OBA_INF_ARCHIVER_S3_PREFIX" ]; then
-  echo "FATAL: OBA_INF_ARCHIVER_S3_PREFIX is empty -- set it in /opt/oba/env-local.sh" >&2
+  echo "FATAL: OBA_INF_ARCHIVER_S3_PREFIX is empty -- set it in instances.yml and deploy" >&2
   exit 1
 fi
 

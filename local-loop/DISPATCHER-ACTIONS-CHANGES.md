@@ -115,7 +115,7 @@ version, gzipped, to `s3://ds-oba/replay/prediction/dispatcher-actions/<name>-li
 named by the source's LastModified. The predictions repo's replay tools play those files back on record time
 (`live-day.sh`, `adjustments.yardtrek.dir`), which is how live days are re-run offline.
 
-Both units run on `ds-oba-filtered` (Yard Trek since 2026-10-26 21:14 UTC, Bus Trek since 2026-10-29 21:30 UTC).
+Both units run on `ds-baseline` (Yard Trek since 2026-10-26 21:14 UTC, Bus Trek since 2026-10-29 21:30 UTC).
 The box still runs the earlier two-script form (`run-{bustrek,yardtrek}-live-archiver.sh`); the merged script
 behaves the same and replaces them at the next install. Reading the sources assumes
 `arn:aws:iam::032610139471:role/ds-bustrek-yardtrek-s3-read`; `iam/oba-yardtrek-live-read.json` is the inline
@@ -160,5 +160,5 @@ What each change prevents, for whoever reviews or trims the PR:
   while `tds.enableCapi` is true, so the swap is a config decision at deploy time.
 - The SIRI changes (F10) have not run in a deployed environment, and nothing has run in the OBA dev environment.
 
-Running from this branch: the whole OBA chain on `ds-oba-dispatcher`; and on `ds-oba-filtered`, feeding no OBA
+Running from this branch: the whole OBA chain on `ds-oba-dispatcher`; and on `ds-baseline`, feeding no OBA
 service, the two snapshot archivers and the shadow units.
