@@ -10,11 +10,7 @@ import shlex
 import subprocess
 import sys
 import time
-from pathlib import Path
 
-import yaml
-
-INSTANCES_FILE = Path(__file__).resolve().parent.parent / "instances.yml"
 REPO = "/opt/oba/onebusaway-nyc"
 TIMEOUT_SEC = 60 * 60
 
@@ -48,10 +44,6 @@ def remote_commands(name, tag):
 
 def main():
     name, tag = sys.argv[1:]
-    tag_prefix = yaml.safe_load(INSTANCES_FILE.read_text())[name]["tag_prefix"]
-    if not tag.startswith(tag_prefix):
-        sys.exit(f"ERROR: {name} only accepts tags that start with {tag_prefix}")
-
     instance_id = find_instance_id(name)
     parameters = {"commands": remote_commands(name, tag), "executionTimeout": [str(TIMEOUT_SEC)]}
     command_id = aws(

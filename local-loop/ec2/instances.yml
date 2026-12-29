@@ -1,11 +1,9 @@
 # Settings for each OBA instance. The key is the instance's AWS Name tag.
 #
-# tag_prefix  Only release tags that start with this can be deployed to the instance.
 # services    systemd units that a deploy installs, enables and restarts. It does not change any other unit.
 # env         Contents of /opt/oba/env-local.sh, which the scripts in opt-oba/ read. This repo is public: no secrets.
 
 ds-baseline:
-  tag_prefix: baseline-
   services:
     - oba-broker.service
     - oba-inference.service
@@ -21,7 +19,6 @@ ds-baseline:
     OBA_INF_ARCHIVER_S3_PREFIX: oba-ec2-inference/v3-filtered
 
 ds-oba-fused-gps:
-  tag_prefix: main-
   services:
     - oba-broker.service
     - oba-inference.service
@@ -46,7 +43,6 @@ ds-oba-fused-gps:
     OBA_INF_ARCHIVER_S3_PREFIX: oba-ec2-inference/v4-fused-gps
 
 ds-oba-dispatcher:
-  tag_prefix: main-
   services:
     - oba-broker.service
     - oba-inference.service
@@ -65,7 +61,6 @@ ds-oba-dispatcher:
     OBA_ARCHIVER_S3_PREFIX: v7-dispatcher-actions
 
 ds-oba-main:
-  tag_prefix: main-
   services:
     - oba-broker.service
     - oba-inference.service
