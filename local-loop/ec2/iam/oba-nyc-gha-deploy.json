@@ -1,0 +1,24 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "RunDeployOnTaggedInstances",
+      "Effect": "Allow",
+      "Action": "ssm:SendCommand",
+      "Resource": "arn:aws:ec2:us-east-1:032610139471:instance/*",
+      "Condition": { "StringEquals": { "ssm:resourceTag/oba-deploy": "true" } }
+    },
+    {
+      "Sid": "UseShellDocument",
+      "Effect": "Allow",
+      "Action": "ssm:SendCommand",
+      "Resource": "arn:aws:ssm:us-east-1::document/AWS-RunShellScript"
+    },
+    {
+      "Sid": "FindInstanceAndReadResult",
+      "Effect": "Allow",
+      "Action": ["ec2:DescribeInstances", "ssm:GetCommandInvocation"],
+      "Resource": "*"
+    }
+  ]
+}

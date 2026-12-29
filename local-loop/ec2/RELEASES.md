@@ -12,7 +12,7 @@ in the numbers has one cause.
 
 1. Merge the change to `ds/main`. If only one repo changed, tag the other at its current head anyway.
 2. Tag both repos and push: `git tag -a main-YYYY-MM-DD -m "<change>" && git push origin main-YYYY-MM-DD`.
-3. Deploy: `/opt/oba/deploy.sh deploy main-YYYY-MM-DD main-YYYY-MM-DD` over SSM.
+3. Deploy the tag ([`README.md`](README.md#deploying)).
 4. Check the running processes (`../EC2-DEPLOYMENT.md` §6b), then add the row here and update `INSTANCES.md`.
 
 Roll back by deploying the previous tag.

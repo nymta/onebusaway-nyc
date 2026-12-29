@@ -44,7 +44,7 @@ ticket, so the branch is renamed once a ticket exists.
 | Tests: `PredictionCancelledTripsSourceTest` (new), `QueuePredictionIntegrationServiceImplTest` (+1, +3 for F11), `RecordedEmptyEntityTest` (new, gated: F11), `TripUpdateServiceImplTest` (`testCancelled` also checks `start_date` and the seconds timestamp), `SkippedStopSupportTest` (new), `SiriSupportV2SkippedStopTest` (new, webapp; also drives stop monitoring through `RealtimeServiceV2Impl`), `RecordedCancellationFeedTest` (new, gated) | Unit tests per fix; the gated harness replays a recorded engine stream through the real source, cancelled-trip service and GTFS-RT builder and checks the `CANCELED` set mirrors every message and empties after the TTL | all |
 | `local-loop/ec2/opt-oba/run-snapshot-archiver.sh` (new), `local-loop/ec2/systemd/oba-{bustrek,yardtrek}-live-archiver.service` (new), `local-loop/ec2/iam/oba-yardtrek-live-read.json` (new) | Archiver for the two live snapshots (below) | tooling |
 | `local-loop/ec2/shadow/` (new) | Installer, launchers and units for the engine's shadow instance beside an instance's own webapp; its [README](ec2/shadow/README.md) | tooling |
-| `local-loop/ec2/dispatcher/` (new), `local-loop/ec2/env-local/ds-oba-dispatcher.sh` (new), `local-loop/ec2/opt-oba/run-predictions.sh` | The live test instance: clone quarantine, install script, decision-log config and hourly sync, its identity; a per-instance flag and log-config hook in the predictions launcher (`OBA_PREDICTIONS_EXTRA_OPTS`, `OBA_PREDICTIONS_LOG4J`), inert elsewhere. Its [runbook](ec2/dispatcher/README.md) | tooling |
+| `local-loop/ec2/dispatcher/` (new), `local-loop/ec2/instances.yml`, `local-loop/ec2/opt-oba/run-predictions.sh` | The live test instance: decision-log config and hourly sync, its settings; a per-instance flag and log-config hook in the predictions launcher (`OBA_PREDICTIONS_EXTRA_OPTS`, `OBA_PREDICTIONS_LOG4J`), inert elsewhere. Its [runbook](ec2/dispatcher/README.md) | tooling |
 | `.gitignore` | The six bundle-builder CSVs the transit-data-federation tests leave at the module root (not part of this work) | — |
 
 New files carry no license header; existing files keep theirs. Build with `-Dlicense.skip=true`.
@@ -115,7 +115,7 @@ version, gzipped, to `s3://ds-oba/replay/prediction/dispatcher-actions/<name>-li
 named by the source's LastModified. The predictions repo's replay tools play those files back on record time
 (`live-day.sh`, `adjustments.yardtrek.dir`), which is how live days are re-run offline.
 
-Both units run on `ds-oba-filtered` (Yard Trek since 2026-10-26 21:14 UTC, Bus Trek since 2026-10-29 21:30 UTC).
+Both units run on `ds-baseline` (Yard Trek since 2026-10-26 21:14 UTC, Bus Trek since 2026-10-29 21:30 UTC).
 The box still runs the earlier two-script form (`run-{bustrek,yardtrek}-live-archiver.sh`); the merged script
 behaves the same and replaces them at the next install. Reading the sources assumes
 `arn:aws:iam::032610139471:role/ds-bustrek-yardtrek-s3-read`; `iam/oba-yardtrek-live-read.json` is the inline
@@ -160,5 +160,5 @@ What each change prevents, for whoever reviews or trims the PR:
   while `tds.enableCapi` is true, so the swap is a config decision at deploy time.
 - The SIRI changes (F10) have not run in a deployed environment, and nothing has run in the OBA dev environment.
 
-Running from this branch: the whole OBA chain on `ds-oba-dispatcher`; and on `ds-oba-filtered`, feeding no OBA
+Running from this branch: the whole OBA chain on `ds-oba-dispatcher`; and on `ds-baseline`, feeding no OBA
 service, the two snapshot archivers and the shadow units.

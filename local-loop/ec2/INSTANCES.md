@@ -7,14 +7,14 @@ that launches, redeploys or retires an instance. Releases of `ds/main`: [`RELEAS
 
 | Instance (AWS `Name` tag) | Purpose | Input, deadband | Code: Inference Repo / predictions repo | Compare with |
 |---|---|---|---|---|
-| `ds-oba-filtered` (v3) | Baseline: BusTech's 28 s feed, prod's cadence | `nyct.bustech.gps-filtered`, off | `557c3c4d1` / `6cb3f978` | prod |
+| `ds-baseline` (v3) | Baseline: BusTech's 28 s feed, prod's cadence | `nyct.bustech.gps-filtered`, off | `557c3c4d1` / `6cb3f978` | prod |
 | `ds-oba-fused-gps` (v4) | Fused GPS alone | `nyct.bus.fused-gps`, 10 m / 7 s / 30 s | `557c3c4d1` / `6cb3f978`, plus the inference fix below | v1 (same deadband), to 2026-12-22 |
 | `ds-oba-dispatcher` (v7) | Dispatcher actions alone | `nyct.bustech.gps-filtered`, off | `b1e5af9a2` / `main-2026-12-22b` since 2026-12-22 23:29 UTC (inference code as v3's) | `v6-cancel` to 2026-12-22, then v3 |
 | `ds-oba-main` | Our best current combination, long-running: fused GPS plus dispatcher actions. Launched 2026-12-22 as a clone of dispatcher | `nyct.bus.fused-gps`, 10 m / 7 s / 30 s | `main-2026-12-22b` of `ds/main` | dispatcher (adds fused), v4 (adds dispatcher actions), v3 (both) |
 
 `557c3c4d1` / `6cb3f978` is the baseline code, tagged `baseline-2026-10-20` in both repos.
 
-The `ds-oba-*` names replaced `oba-nyc-*` on 2026-12-22 (`oba-nyc-filtered` is now `ds-oba-filtered`, and so on). Only the
+The `ds-oba-*` names replaced `oba-nyc-*` on 2026-12-22 (`oba-nyc-fused-gps` is now `ds-oba-fused-gps`, and so on). Only the
 `Name` tag changed; archive prefixes and older S3 paths keep their names. v1 is `oba-nyc-prod` in older documents.
 
 **The publisher and v1's Elastic IP moved to `ds-oba-main` on 2026-12-22 at 21:08:45 UTC** (about 11 s without filtered
@@ -27,7 +27,7 @@ predicted from the schedule alone until 20:59 UTC that day, so its first usable 
 
 **Inference fix on `ds-oba-main` (since 2026-12-22 21:59 UTC) and `ds-oba-fused-gps` (23:23 UTC):** one random generator per
 inference thread (`ParticleFactoryImpl`), and 82 inference threads instead of 20 per core (`OBA_INFERENCE_JVM_OPTS` in
-`env-local.sh`). Main has it from its release. On `ds-oba-fused-gps` it was installed by hand on the baseline code, so
+`instances.yml`). Main has it from its release. On `ds-oba-fused-gps` it was installed by hand on the baseline code, so
 deploying the baseline there undoes it; undo by hand with `/data/hotfix-rng/undo.sh`. Do not run the copy of that script on
 `ds-oba-main`: it puts back older files.
 
@@ -38,7 +38,7 @@ Elastic IP, so its public address changes at every stop; nothing reads it.
 
 **Dropped GPS at weekday rush.** On the 5 s feeds, one instance cannot process every fix at rush, so it drops the ones that
 waited over 50 s: `ds-oba-fused-gps` since the evening of 2026-10-06, `ds-oba` (v1) since 2026-10-21, `ds-oba-main` since its
-launch. Their live rush-hour accuracy is understated from then to the resizes on 2026-12-22. `ds-oba-filtered` and `ds-oba-dispatcher` are not affected.
+launch. Their live rush-hour accuracy is understated from then to the resizes on 2026-12-22. `ds-baseline` and `ds-oba-dispatcher` are not affected.
 
 ## Dashboards and alarms
 
@@ -66,7 +66,7 @@ Predictions go to `s3://oba-ec2-predictions/<prefix>/`, inference to `s3://mtali
 
 | Instance | Predictions | Inference | Also runs |
 |---|---|---|---|
-| `ds-oba-filtered` | `v3-filtered/` | `v3-filtered/` | Bus Trek and Yard Trek snapshot archivers; the old shadow engine |
+| `ds-baseline` | `v3-filtered/` | `v3-filtered/` | Bus Trek and Yard Trek snapshot archivers; the old shadow engine |
 | `ds-oba-fused-gps` | `v4-fused-gps/` | `v4-fused-gps/` | |
 | `ds-oba-dispatcher` | `v7-dispatcher-actions/` | none; use v3's (same input, same inference code) | hourly sync of the engine's decision logs |
 | `ds-oba-main` | `main/`, GTFS-RT in `main/gtfsrt/` | `main/` | hourly sync of decision logs; the filtered-GPS publisher that feeds v3 and dispatcher; its GTFS-RT feed is polled by data-pusher and data-archiver |
@@ -78,7 +78,7 @@ July, as snapshot `snap-012bbaa2a970d5e13`.
 ## Before retiring one
 
 - **`ds-oba-main`:** v3 and dispatcher get their GPS from its publisher, which only works from its Elastic IP.
-- **`ds-oba-filtered` (v3):** it is the baseline for everything else. Move the two snapshot archivers first: an outage
+- **`ds-baseline` (v3):** it is the baseline for everything else. Move the two snapshot archivers first: an outage
   there is a gap that cannot be refilled.
 - **Any:** check for missing hours in S3, terminate just after the top of an hour (the current hour is only on disk),
   then delete the `/data` volume, which outlives the instance on purpose.
@@ -91,14 +91,14 @@ July, as snapshot `snap-012bbaa2a970d5e13`.
   tagged `archive/<branch>` and deleted.
 - **Instances deploy tags or commits, not moving branches.** `main-YYYY-MM-DD` for releases, the same tag in both
   repos; `baseline-YYYY-MM-DD` for the frozen comparison code.
-- **Settings are not branches.** What differs per instance is in [`env-local/`](env-local/). A feature that is off by
+- **Settings are not branches.** What differs per instance is in [`instances.yml`](instances.yml). A feature that is off by
   default belongs on `ds/main` with a switch.
 - **`timothy/*-pr` branches** are cut from CamSys's `develop` for their review, and are never deployed here.
 
 ## Find an instance's id
 
 ```
-aws ec2 describe-instances --filters Name=tag:Name,Values=ds-oba-filtered Name=instance-state-name,Values=running \
+aws ec2 describe-instances --filters Name=tag:Name,Values=ds-baseline Name=instance-state-name,Values=running \
   --query 'Reservations[].Instances[].InstanceId' --output text
 ```
 
