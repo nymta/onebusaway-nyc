@@ -436,7 +436,7 @@ public class BlockStateService {
 	for (final LocationIndexedLine line : Iterables.concat(lineMatches)) {
       final LinearLocation here = line.project(obsPoint);
       final Coordinate pointOnLine = line.extractPoint(here);
-      final double dist = pointOnLine.distance(obsPoint);
+      final double dist = TurboButton.distance(pointOnLine.y, pointOnLine.x, obsPoint.y, obsPoint.x);
 
       // filter out if too far away
       if (dist > _tripSearchRadius)
