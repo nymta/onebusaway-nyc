@@ -35,6 +35,11 @@ download to `/data/oba/bundles`, Mongo data at `/data/mongo`, deploy keys, and S
 
 ## Deploying
 
+The general idea behind deployment is that our `ds-baseline` EC2 instance gets deployed from the `ds/baseline` branch,
+which is essentially the prod OBA code with the bare minimum needed to run it in our environment (e.g. TDM, queue name
+overrides, etc.). All other instances will be deployed from `ds/main` with different settings (in `instances.yml`) to
+enable/disable various features for comparison.
+
 1. Create the same tag in both repos ([`RELEASES.md`](RELEASES.md)).
 2. Run the **Deploy OBA** GitHub Action with an instance and the tag
 
