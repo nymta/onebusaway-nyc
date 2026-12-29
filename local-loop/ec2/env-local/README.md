@@ -15,6 +15,7 @@ without a prefix.
 | `OBA_INF_ARCHIVER_ENABLED`, `OBA_GTFSRT_ARCHIVER_ENABLED` | `1` turns the archiver on, `0` off, unset leaves it as it is |
 | `OBA_INFERENCE_JVM_OPTS` | extra JVM options for inference; sets the thread count on `ds-oba-main` and `ds-oba-fused-gps`. Unset, inference uses 20 threads per core |
 | `OBA_CSPUB_ENABLED` | `1` runs the filtered-GPS publisher; anything else stops it. Exactly one instance has `1` |
+| `OBA_TDM_HOST` | Hostname of the TDM. All three apps read their configuration and bundles from it, and inference also reads crew assignments. Bundles are downloaded to `/data/oba/bundles/<app>`. Prediction weights are read from the TDM instead of SSM. If unset: the bundle in `/data/oba-bundle`, crew assignments from S3, weights from SSM |
 
 ## Check a host against its file
 

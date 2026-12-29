@@ -4,6 +4,7 @@
 # start of a new instance, whose disks are slow, and fails (the unit shows as failed and monitor.sh counts it as a
 # service down) instead of reporting success.
 source /opt/oba/env-common.sh
+if [ -n "${OBA_TDM_HOST:-}" ]; then echo "skipped: weights are read from the TDM at $OBA_TDM_HOST"; exit 0; fi
 W=$(gp /oba/predictions/weights)
 if ! [[ "$W" =~ ^[0-9]+/[0-9]+/[0-9]+$ ]]; then echo "ERROR: no usable /oba/predictions/weights in SSM (got '$W')"; exit 1; fi
 IFS=/ read -r S H R <<< "$W"

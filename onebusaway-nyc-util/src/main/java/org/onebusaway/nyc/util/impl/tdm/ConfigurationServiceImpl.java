@@ -19,6 +19,7 @@ package org.onebusaway.nyc.util.impl.tdm;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.TimeUnit;
@@ -48,6 +49,8 @@ public class ConfigurationServiceImpl implements ConfigurationService {
 
 	private ConcurrentMap<String, String> _configurationKeyToValueMap = new ConcurrentHashMap<String,String>();
 
+	private final Set<String> _localOverrideKeys = ConcurrentHashMap.newKeySet();
+
 	@Autowired
 	public void setRefreshService(RefreshService refreshService) {
 		this._refreshService = refreshService;
@@ -63,7 +66,20 @@ public class ConfigurationServiceImpl implements ConfigurationService {
 		this._taskScheduler = taskScheduler;
 	}
 
+	/** Sets a value that overrides the TDM's value for the same key. */
+	public void setLocalOverride(String configKey, String configValue) {
+		_localOverrideKeys.add(configKey);
+		putAndRefresh(configKey, configValue);
+	}
+
 	public void updateConfigurationMap(String configKey, String configValue) {
+		if (_localOverrideKeys.contains(configKey)) {
+			return;
+		}
+		putAndRefresh(configKey, configValue);
+	}
+
+	private void putAndRefresh(String configKey, String configValue) {
 		String currentValue = _configurationKeyToValueMap.get(configKey);
 		_configurationKeyToValueMap.put(configKey, configValue);
 

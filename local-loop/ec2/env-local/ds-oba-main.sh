@@ -12,6 +12,9 @@ export OBA_DEADBAND_MIN_METERS=10
 export OBA_DEADBAND_MIN_INTERVAL_SEC=7
 export OBA_DEADBAND_MAX_AGE_SEC=30
 
+# Private IP of the tdm-proxy instance (repo nymta/tdm-proxy), which forwards requests to CamSys's prod TDM.
+export OBA_TDM_HOST=172.31.1.21
+
 # 82 inference threads instead of 20 per core: sizes the pool as if for 4 cores, and keeps garbage collection and
 # compilation at the full machine's size.
 export OBA_INFERENCE_JVM_OPTS="-XX:ActiveProcessorCount=4 -XX:ParallelGCThreads=33 -XX:ConcGCThreads=8 -XX:CICompilerCount=15 -Djava.util.concurrent.ForkJoinPool.common.parallelism=47"
