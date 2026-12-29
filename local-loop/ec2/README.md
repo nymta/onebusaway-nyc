@@ -30,32 +30,30 @@ live only in `~oba/.ssh` on the host and are deliberately excluded.
 | `nginx/conf.d/oba-gtfsrt.conf` | `/etc/nginx/conf.d/oba-gtfsrt.conf` | GET-only allowlist reverse proxy (:80 → :8083) |
 | `bundle/bundle-wholeMTA.xml` | `/data/bundle-src/wholeMTA/bundle-wholeMTA.xml` | whole-MTA bundle-builder config (6 GTFS + NYCT STIF) |
 
-**Not captured** (host-only / external): the two git clones under `/opt/oba`, the built bundle at
-`/data/oba-bundle`, Mongo data at `/data/mongo`, deploy keys, and SSM params.
+**Not captured** (host-only / external): the two git clones under `/opt/oba`, the bundles that the apps
+download to `/data/oba/bundles`, Mongo data at `/data/mongo`, deploy keys, and SSM params.
 
 ## Deploying
 
 1. Create the same tag in both repos ([`RELEASES.md`](RELEASES.md)).
-2. Run the **Deploy OBA** GitHub Action with an instance and the tag, or run this from the repo root:
-   `uv run --with pyyaml local-loop/ec2/deploy/send.py ds-oba-main main-YYYY-MM-DD`
+2. Run the **Deploy OBA** GitHub Action with an instance and the tag
 
 The instance checks out the tag, builds both repos, installs the scripts, units and settings, and restarts the units
-listed under `services` in [`instances.yml`](instances.yml). If the build fails, nothing is installed or restarted. The
-deploy succeeds once, for 2 minutes, those units are active without restarting and both feeds have at least half as many
-entities as before the restart (and at least 100). It fails if that takes more than 15 minutes, and leaves the new release
-installed.
+listed under `services` in [`instances.yml`](instances.yml). If the build fails, nothing is installed or restarted. The health
+check ensures that the services are running and that there's a reasonable number of buses in the feed. It fails if that
+takes more than 15 minutes, but it leaves the new release installed (i.e. doesn't auto-rollback).
 
-- **Change a setting:** edit `instances.yml`, tag and deploy. A deploy overwrites `/opt/oba/env-local.sh`.
-- **Remove a service:** a deploy does not stop units that are no longer listed. Also run `systemctl disable --now <unit>`.
-- **Roll back:** deploy the previous tag.
+How to:
+- **Change a setting:** edit `instances.yml`, tag and deploy. A deploy overwrites `/opt/oba/env-local.sh` on the instance.
+- **Remove a service:** a deploy does not stop units that are no longer listed, so you also need to `systemctl disable --now <unit>`.
+- **Roll back:** deploy the previous tag (tags from before `instances.yml` existed can't be deployed this way).
 - **Tests:** `cd local-loop/ec2/deploy && uv run --no-project --with pyyaml python -m unittest`
 
 ## Rebuild a host
 1. Provision per `../EC2-DEPLOYMENT.md` §5 (EC2 + EIP + `/data` volume + SG :80 + IAM instance profile + SSM params).
 2. Install toolchain (Corretto 11, Maven, git, Docker, nginx); clone the two repos into `/opt/oba` via read-only deploy keys; start `mongo:4.4`.
 3. Drop these files into place, `chmod +x /opt/oba/*.sh`.
-4. Build the bundle (`FederatedTransitDataBundleCreatorMain` + `bundle-wholeMTA.xml`) into `/data/oba-bundle`.
-5. `systemctl daemon-reload && systemctl enable --now oba-broker oba-inference oba-predictions oba-gtfsrt oba-predictions-archiver oba-monitor.timer nginx`. Add `oba-cs-gps-publisher` only on a host with an allowlisted Elastic IP (see below).
+4. `systemctl daemon-reload && systemctl enable --now oba-broker oba-inference oba-predictions oba-gtfsrt oba-predictions-archiver oba-monitor.timer nginx`. Add `oba-cs-gps-publisher` only on a host with an allowlisted Elastic IP (see below).
 
 ### Predictions S3 archiver (`predictions-archiver.py`)
 
@@ -140,5 +138,5 @@ sudo tr '\0' '\n' < /proc/$P/environ | grep OBA_ARCHIVER_S3_PREFIX
 ## Current tuning captured (this commit)
 - inference `-Xmx30g` + ingestion deadband `minMeters=10 / minIntervalSec=7 / maxAgeSec=30` ("7 s-while-moving"; widened from 5 s on 2026-07-22) + stale-fix load-shedding `oba.shed.maxAgeSec=50` — `run-inference.sh`
 - predictions `-Xmx10g`, gtfsrt `-Xmx6g`, Mongo WT cache 6 GB
-- prediction weights `20/65/15` (SSM `/oba/predictions/weights`, shared by every instance; `20/40/40` until 2026-12-22)
-- **Caveat:** at AM/PM rush (~4,800+ vehicles) 32 vCPU can't hold true 5 s — hence the 7 s deadband + `oba.shed.maxAgeSec=50` load-shedding backstop (bounds lag, no OOM). Tune `minIntervalSec` / `shed.maxAgeSec` in `run-inference.sh` (+ `systemctl restart oba-inference`) or resize up. Tracked by the `oba-nyc-prod` CloudWatch dashboard.
+- prediction weights `20/65/15`, from the TDM (`20/40/40` until 2026-12-22)
+- **Caveat:** at AM/PM rush (~4,800+ vehicles) 32 vCPU can't hold true 5 s — hence the 7 s deadband + `oba.shed.maxAgeSec=50` load-shedding backstop (bounds lag, no OOM). To tune, set `OBA_DEADBAND_MIN_INTERVAL_SEC` in `instances.yml` or `oba.shed.maxAgeSec` in `run-inference.sh` and deploy, or resize up. Tracked by the `oba-nyc-prod` CloudWatch dashboard.
