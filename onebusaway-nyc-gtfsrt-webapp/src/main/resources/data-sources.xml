@@ -95,19 +95,24 @@
         <property name="targetMethod" value="setLocalOverride"/>
         <property name="arguments"><list><value>tds.enableCapi</value><value>false</value></list></property>
     </bean>
-    <!-- The TDM configuration sets this URL to tdm.prod.obanyc.com, which rejects requests from our instances.
-         Send the request through tdm.host (our TDM proxy) instead. -->
+    <!-- The TDM configuration sets these URLs to tdm.prod.obanyc.com, which rejects requests from our instances.
+         Send the requests through tdm.host (our TDM proxy) instead. -->
     <bean id="tdsStrollerUrl" class="org.springframework.beans.factory.config.MethodInvokingFactoryBean">
         <property name="targetObject" ref="configurationService"/>
         <property name="targetMethod" value="setLocalOverride"/>
         <property name="arguments"><list><value>tds.strollerVehiclesUrl</value><value>http://${tdm.host}:${tdm.port}${tdm.url}stroller/set</value></list></property>
     </bean>
-    <!-- APC is disabled because the TDM proxy does not expose apc/list/all. To enable it, also override
-         tds.apcRawCountUrl with the proxy's URL. -->
-    <bean id="tdsUseApc" class="org.springframework.beans.factory.config.MethodInvokingFactoryBean">
+    <bean id="tdsApcUrl" class="org.springframework.beans.factory.config.MethodInvokingFactoryBean">
         <property name="targetObject" ref="configurationService"/>
         <property name="targetMethod" value="setLocalOverride"/>
-        <property name="arguments"><list><value>tds.useApc</value><value>false</value></list></property>
+        <property name="arguments"><list><value>tds.apcRawCountUrl</value><value>http://${tdm.host}:${tdm.port}${tdm.url}apc/list/all</value></list></property>
+    </bean>
+    <!-- Passenger counts come from the URL above. The TDM configuration also sets CamSys's prod APC queue, which we
+         don't use, so point it at a local port with no publisher. -->
+    <bean id="tdsApcQHost" class="org.springframework.beans.factory.config.MethodInvokingFactoryBean">
+        <property name="targetObject" ref="configurationService"/>
+        <property name="targetMethod" value="setLocalOverride"/>
+        <property name="arguments"><list><value>tds.apcQueueHost</value><value>localhost</value></list></property>
     </bean>
 
     <!-- Input Queue Configuration -->
@@ -128,7 +133,7 @@
     
     <!-- APC Queue Configuration -->
     <bean id="apcInputQueue" class="org.onebusaway.nyc.transit_data_federation.impl.nyc.ApcIntegrationServiceImpl"
-          depends-on="tdsUseApc">
+          depends-on="tdsApcUrl,tdsApcQHost">
         <property name="status" value="ENABLED"/>
     </bean>
 
