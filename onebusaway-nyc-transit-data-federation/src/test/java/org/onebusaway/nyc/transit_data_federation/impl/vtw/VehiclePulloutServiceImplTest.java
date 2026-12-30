@@ -27,6 +27,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.*;
 
+import org.joda.time.DateTime;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -152,4 +153,66 @@ public class VehiclePulloutServiceImplTest {
     assertEquals(0, service.getVehicleIdToPullouts().size());
   }
 
+
+  private static final DateTime EVENING = DateTime.parse("2026-12-29T22:00:00-05:00");
+  private static final DateTime AFTER_MIDNIGHT = DateTime.parse("2026-12-30T00:05:00-05:00");
+
+  private static String json(String date, String bus, String block, String schedPo, String schedPi) {
+    return String.format("{\"date\":\"%s\",\"authid\":\"MTABC\",\"busnumber\":%s,\"blockID\":%s,"
+        + "\"schedpo\":\"%s:00-0500\",\"schedpi\":\"%s:00-0500\"}", date, bus, block, schedPo, schedPi);
+  }
+
+  private void refresh(DateTime now, String... records) throws Exception {
+    service.refreshDataFromJson("{\"data\":[" + String.join(",", records) + "]}", now);
+  }
+
+  private String assignedBlock(String bus) {
+    return service.getAssignedBlockId(new AgencyAndId("MTABC", bus));
+  }
+
+  @Test
+  public void testJsonSkipsRecordsWithoutBusOrBlock() throws Exception {
+    refresh(EVENING,
+        json("2026-12-29", "null", "\"MTABC_A\"", "2026-12-29T15:00", "2026-12-29T23:00"),
+        json("2026-12-29", "\"100\"", "null", "2026-12-29T15:00", "2026-12-29T23:00"),
+        json("2026-12-29", "\"200\"", "\"MTABC_B\"", "2026-12-29T15:00", "2026-12-29T23:00"));
+    assertEquals(1, service.getVehicleIdToPullouts().size());
+    assertEquals("MTABC_B", assignedBlock("200"));
+  }
+
+  @Test
+  public void testJsonKeepsYesterdaysBlockUntilAfterScheduledPullIn() throws Exception {
+    refresh(EVENING,
+        json("2026-12-29", "\"100\"", "\"MTABC_A\"", "2026-12-29T17:00", "2026-12-30T01:00"),
+        json("2026-12-29", "\"200\"", "\"MTABC_B\"", "2026-12-29T17:00", "2026-12-30T01:00"),
+        json("2026-12-29", "\"300\"", "\"MTABC_C\"", "2026-12-29T14:00", "2026-12-29T22:30"));
+    String today = json("2026-12-30", "\"200\"", "\"MTABC_D\"", "2026-12-30T00:01", "2026-12-30T08:00");
+
+    refresh(AFTER_MIDNIGHT, today);
+    assertEquals("MTABC_A", assignedBlock("100"));
+    assertEquals("MTABC_D", assignedBlock("200"));
+    assertNull(assignedBlock("300"));
+
+    refresh(AFTER_MIDNIGHT.plusMinutes(1), today);
+    assertEquals("MTABC_A", assignedBlock("100"));
+
+    refresh(AFTER_MIDNIGHT.plusHours(2), today);
+    assertNull(assignedBlock("100"));
+  }
+
+  @Test
+  public void testJsonRemovesBusThatIsNoLongerAssigned() throws Exception {
+    refresh(EVENING, json("2026-12-29", "\"100\"", "\"MTABC_A\"", "2026-12-29T17:00", "2026-12-30T01:00"));
+    refresh(EVENING, json("2026-12-29", "null", "\"MTABC_A\"", "2026-12-29T17:00", "2026-12-30T01:00"));
+    assertNull(assignedBlock("100"));
+  }
+
+  @Test
+  public void testIgnoresPulloutsFromOldFile() throws Exception {
+    refresh(EVENING, json("2026-12-29", "\"100\"", "\"MTABC_A\"", "2026-12-29T17:00", "2026-12-30T01:00"));
+    service.setFileModifiedTime(new DateTime().minusMinutes(29));
+    assertEquals("MTABC_A", assignedBlock("100"));
+    service.setFileModifiedTime(new DateTime().minusMinutes(31));
+    assertNull(assignedBlock("100"));
+  }
 }

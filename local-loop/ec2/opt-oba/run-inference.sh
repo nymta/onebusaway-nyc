@@ -5,7 +5,7 @@ export MAVEN_OPTS="-Xmx30g ${OBA_INFERENCE_JVM_OPTS:-}"
 cd "$MAIN/onebusaway-nyc-vehicle-tracking-webapp"
 # If OBA_TDM_HOST is set, crew assignments and configuration are read from the TDM. Values set with setLocalOverride in
 # data-sources.xml override the TDM configuration.
-# Pull-outs also require the TDM, because it provides their S3 path and enabled flag (tdm.vehiclePipo*).
+# Pull-outs also require the TDM, because it provides their enabled flag (tdm.vehiclePipoServiceEnabled).
 if [ -n "${OBA_TDM_HOST:-}" ]; then
   CREW_CLASS=org.onebusaway.nyc.transit_data_federation.impl.tdm.OperatorAssignmentServiceImpl
   PIPO_CLASS=VehiclePulloutServiceImpl

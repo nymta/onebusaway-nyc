@@ -61,7 +61,13 @@
       <constructor-arg type="java.lang.Boolean" value="true" />
     </bean>
     
-    <bean id="vehiclePulloutService" class="org.onebusaway.nyc.transit_data_federation.impl.vtw.${vehicle.pipo.service}" />
+    <!-- The file in the TDM configuration (runs-last-24-hours.json) is prone to be broken. -->
+    <bean id="vehiclePipoUrl" class="org.springframework.beans.factory.config.MethodInvokingFactoryBean">
+        <property name="targetObject" ref="configurationService"/>
+        <property name="targetMethod" value="setLocalOverride"/>
+        <property name="arguments"><list><value>tdm.vehiclePipoUrl</value><value>s3://automatic-dob-uploads/yardtrek/allTripsToday_Predictions.json</value></list></property>
+    </bean>
+    <bean id="vehiclePulloutService" class="org.onebusaway.nyc.transit_data_federation.impl.vtw.${vehicle.pipo.service}" depends-on="vehiclePipoUrl" />
 
     <!-- UTS crew roster: TDM API (prod) or S3 CIS file (EC2). Selected via ${oba.crew.service.class}. -->
     <bean id="operatorAssignmentService" class="${oba.crew.service.class}" />

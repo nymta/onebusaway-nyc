@@ -34,6 +34,7 @@ import com.amazonaws.util.json.JSONException;
 import com.amazonaws.util.json.JSONObject;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.joda.time.DateTime;
+import org.joda.time.LocalDate;
 import org.onebusaway.container.refresh.Refreshable;
 import org.onebusaway.gtfs.model.AgencyAndId;
 import org.onebusaway.nyc.transit_data_federation.impl.util.TcipUtil;
@@ -49,6 +50,12 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 import tcip_final_4_0_0.*;
 
 public class VehiclePulloutServiceImpl implements VehiclePulloutService {
+
+  /** If the S3 file is older than this, no vehicle has an assigned block. */
+  private static final int MAX_FILE_AGE_MINUTES = 30;
+
+  /** How long to keep a block from an earlier service date after its scheduled pull-in, in case the bus is late. */
+  private static final int LATE_PULL_IN_HOURS = 1;
 
   private JAXBContext context = null;
 
@@ -75,6 +82,11 @@ public class VehiclePulloutServiceImpl implements VehiclePulloutService {
   private TcipUtil _tcipUtil;
 
   private Map<AgencyAndId, SCHPullInOutInfo> _vehicleIdToPullouts = new ConcurrentHashMap<>(10000);
+
+  private Map<AgencyAndId, DateTime> _vehicleIdToScheduledPullIn = new HashMap<>();
+
+  /** Null if the pull-outs are not from S3. */
+  private volatile DateTime _fileModifiedTime = null;
 
   @Autowired
   public void setTcipUtil(TcipUtil tcipUtil){
@@ -181,8 +193,12 @@ public class VehiclePulloutServiceImpl implements VehiclePulloutService {
     }
   }
 
+  private S3Utility createS3Utility() {
+    return new S3Utility(s3Username,s3Password,S3Utility.getBucketFromS3Path(getDataPath()));
+  }
+
   public String getDataFromS3() {
-    S3Utility s3Utility = new S3Utility(s3Username,s3Password,S3Utility.getBucketFromS3Path(getDataPath()));
+    S3Utility s3Utility = createS3Utility();
     String json = new BufferedReader(new InputStreamReader(s3Utility.get(S3Utility.getKeyFromS3Path(getS3Path()))))
             .lines().collect(Collectors.joining("\n"));
     StringBuilder builder = new StringBuilder();
@@ -194,7 +210,13 @@ public class VehiclePulloutServiceImpl implements VehiclePulloutService {
   }
 
   public void refreshDataFromJson(String json) throws JSONException {
+    refreshDataFromJson(json, new DateTime());
+  }
+
+  void refreshDataFromJson(String json, DateTime now) throws JSONException {
     Map<AgencyAndId, SCHPullInOutInfo> updatedVehicleIdToPullouts = new ConcurrentHashMap<>(10000);
+    Map<AgencyAndId, DateTime> updatedVehicleIdToScheduledPullIn = new HashMap<>();
+    Set<LocalDate> serviceDates = new HashSet<>();
     JSONObject jsonObject = new JSONObject(json);
     ObaSchPullOutList pullOutList = new ObaSchPullOutList();
     SchPullOutList.PullOuts pullOuts = new SchPullOutList.PullOuts();
@@ -202,6 +224,11 @@ public class VehiclePulloutServiceImpl implements VehiclePulloutService {
     JSONArray dataList = jsonObject.getJSONArray("data");
     for(int i =0; i< dataList.length(); i++){
       JSONObject datum = dataList.getJSONObject(i);
+      LocalDate serviceDate = LocalDate.parse(datum.getString("date"));
+      serviceDates.add(serviceDate);
+      if (datum.isNull("busnumber") || datum.isNull("blockID")) {
+        continue;
+      }
       SCHPullInOutInfo info = new SCHPullInOutInfo();
       SCHBlockIden block = new SCHBlockIden();
       block.setId(datum.getString("blockID"));
@@ -216,8 +243,7 @@ public class VehiclePulloutServiceImpl implements VehiclePulloutService {
       SimpleDateFormat simpleDateFormat = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SXXX");
 //      info.setTime(simpleDateFormat.format(datum.getString("timestamp")));
       info.setTime(DateTime.parse(datum.getString("schedpo")));
-
-
+      info.setDate(serviceDate);
 
       String agencyId = info.getGarage().getAgdesig();
       String vehicleId = info.getVehicle().getId();
@@ -228,13 +254,29 @@ public class VehiclePulloutServiceImpl implements VehiclePulloutService {
         }
       }
       updatedVehicleIdToPullouts.put(new AgencyAndId(agencyId, vehicleId),info);
+      updatedVehicleIdToScheduledPullIn.put(new AgencyAndId(agencyId, vehicleId), DateTime.parse(datum.getString("schedpi")));
+    }
+
+    // At midnight, the file is replaced with the new day's pull-outs. Some buses are still running blocks from the
+    // previous day, so keep those blocks until the buses are due back at the depot.
+    for (Map.Entry<AgencyAndId, DateTime> entry : _vehicleIdToScheduledPullIn.entrySet()) {
+      AgencyAndId vehicleId = entry.getKey();
+      SCHPullInOutInfo previous = _vehicleIdToPullouts.get(vehicleId);
+      if (previous != null && !updatedVehicleIdToPullouts.containsKey(vehicleId) && !serviceDates.contains(previous.getDate())
+          && now.isBefore(entry.getValue().plusHours(LATE_PULL_IN_HOURS))) {
+        updatedVehicleIdToPullouts.put(vehicleId, previous);
+        updatedVehicleIdToScheduledPullIn.put(vehicleId, entry.getValue());
+      }
     }
     _vehicleIdToPullouts = updatedVehicleIdToPullouts;
+    _vehicleIdToScheduledPullIn = updatedVehicleIdToScheduledPullIn;
   }
 
   public void getAndRefreshData() throws Exception {
     if(S3Utility.isS3Path(getDataPath())){
+      DateTime modifiedTime = new DateTime(createS3Utility().getLastModified(S3Utility.getKeyFromS3Path(getS3Path())));
       refreshDataFromJson(getDataFromS3());
+      setFileModifiedTime(modifiedTime);
     }
     else{
       String xml = UrlUtility.readAsString(getUrl());
@@ -295,9 +337,17 @@ public class VehiclePulloutServiceImpl implements VehiclePulloutService {
 
   @Override
   public SCHPullInOutInfo getVehiclePullout(AgencyAndId vehicle) {
-    if (!_enabled || vehicle==null)
+    if (!_enabled || vehicle==null || isFileTooOld())
       return null;
     return _vehicleIdToPullouts.get(vehicle);
+  }
+
+  void setFileModifiedTime(DateTime fileModifiedTime) {
+    _fileModifiedTime = fileModifiedTime;
+  }
+
+  private boolean isFileTooOld() {
+    return _fileModifiedTime != null && _fileModifiedTime.plusMinutes(MAX_FILE_AGE_MINUTES).isBeforeNow();
   }
 
   @PreDestroy

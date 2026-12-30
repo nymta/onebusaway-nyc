@@ -202,6 +202,10 @@ public class S3Utility {
         return file.getObjectContent();
     }
 
+    public Date getLastModified(String key) {
+        return _s3.getObjectMetadata(_bucketName, key).getLastModified();
+    }
+
     /**
      * push the contents of the directory to S3 at the given key location.
      */
