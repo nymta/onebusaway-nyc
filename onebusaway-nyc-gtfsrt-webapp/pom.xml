@@ -204,6 +204,17 @@
 					<contextPath>/</contextPath>
 				</configuration>
 			</plugin>
+			<!-- Exit if the application context fails to start, so that systemd restarts the process. -->
+			<plugin>
+				<groupId>org.eclipse.jetty</groupId>
+				<artifactId>jetty-maven-plugin</artifactId>
+				<version>9.4.51.v20230217</version>
+				<configuration>
+					<webApp>
+						<throwUnavailableOnStartupException>true</throwUnavailableOnStartupException>
+					</webApp>
+				</configuration>
+			</plugin>
 		</plugins>
 		<resources>
 			<resource>
