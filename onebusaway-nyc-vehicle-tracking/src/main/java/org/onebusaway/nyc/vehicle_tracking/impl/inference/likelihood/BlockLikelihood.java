@@ -31,6 +31,15 @@ public class BlockLikelihood implements SensorModelRule {
     NO_BLOCK_INFO, BLOCK_MATCH, BLOCK_INFO_NO_BLOCK, BLOCK_INFO_NOT_VALID, NO_BLOCK_MATCH
   };
 
+  /**
+   * Buses often run trips on a block other than their assigned one. In RunLikelihood, a run that doesn't match the UTS
+   * run scores 5/7 as much as one that does. This is slightly higher, so if UTS and the assigned block disagree, the
+   * UTS run is slightly preferred.
+   */
+  private static final double DIFFERENT_BLOCK = 0.75;
+
+  private static final double NO_BLOCK = 0.05;
+
   @Override
   public SensorModelResult likelihood(Context context) throws BadProbabilityParticleFilterException {
 
@@ -48,10 +57,10 @@ public class BlockLikelihood implements SensorModelRule {
         result.addResultAsAnd("block match", 1d);
         return result;
       case NO_BLOCK_MATCH:
-        result.addResultAsAnd("no block match", (2d/20d));
+        result.addResultAsAnd("no block match", DIFFERENT_BLOCK);
         return result;
       case BLOCK_INFO_NO_BLOCK:
-        result.addResultAsAnd("block info, but no block", (1d/20d));
+        result.addResultAsAnd("block info, but no block", NO_BLOCK);
         return result;
 
       default:

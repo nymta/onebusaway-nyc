@@ -264,6 +264,22 @@ public class BlocksFromObservationServiceImpl implements
           potentialBlocks);
     }
 
+    /**
+     * Third source: the vehicle's assigned block, if it is active around the
+     * current time
+     */
+    if (observation.getAssignedBlockId() != null) {
+      final AgencyAndId blockId = AgencyAndId.convertFromString(observation.getAssignedBlockId());
+      if (_transitGraphDao.getBlockEntryForId(blockId) != null) {
+        potentialBlocks.addAll(getActiveBlocks(blockId, observation.getTime()));
+      }
+    }
+  }
+
+  private List<BlockInstance> getActiveBlocks(AgencyAndId blockId, long time) {
+    return _activeCalendarService.getActiveBlocks(blockId,
+        time - _tripSearchTimeAfterLastStop,
+        time + _tripSearchTimeBeforeFirstStop);
   }
 
   @Override
@@ -385,9 +401,6 @@ public class BlocksFromObservationServiceImpl implements
      * from-base + to+base fudge factors, we just expand the current search time
      * interval instead.
      */
-    final long timeFrom = time - _tripSearchTimeAfterLastStop;
-    final long timeTo = time + _tripSearchTimeBeforeFirstStop;
-
     for (final AgencyAndId tripId : tripIds) {
       /**
        * Only consider a trip if it exists and has stop times
@@ -404,9 +417,7 @@ public class BlocksFromObservationServiceImpl implements
 
       // TODO : Are we getting back more than we want as blocks will be active
       // longer than their corresponding trips?
-      final List<BlockInstance> instances = _activeCalendarService.getActiveBlocks(
-          trip.getBlock().getId(), timeFrom, timeTo);
-      potentialBlocks.addAll(instances);
+      potentialBlocks.addAll(getActiveBlocks(trip.getBlock().getId(), time));
     }
     if (potentialBlocks.isEmpty()) noPotentialTripsCount++;
     potentialTripRequestsCount++;
