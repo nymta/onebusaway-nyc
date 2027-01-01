@@ -82,4 +82,11 @@ public class ConfigurationServiceImplTest {
     service.setConfigurationValue("testComponent", "test123", "testValue");
     assertEquals(service.getConfigurationValueAsString("test123", null), "testValue");
   }
+
+  @Test
+  public void localOverrideTakesPrecedenceOverTdmValue() throws Exception {
+    service.setLocalOverride("tdm.crewAssignmentRefreshInterval", "45");
+    service.refreshConfiguration();
+    assertEquals("45", service.getConfigurationValueAsString("tdm.crewAssignmentRefreshInterval", null));
+  }
 }

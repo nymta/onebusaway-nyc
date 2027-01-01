@@ -67,7 +67,13 @@
     <bean id="operatorAssignmentService" class="${oba.crew.service.class}" />
 
     <!--  Cancelled Trip Configuration -->
-    <bean id="cancelledTripService" class="org.onebusaway.nyc.transit_data_federation.impl.queue.CancelledTripHttpListenerTask">
+    <!-- CAPI is disabled because the predictions engine handles cancellations, using dispatcher actions. -->
+    <bean id="tdsEnableCapi" class="org.springframework.beans.factory.config.MethodInvokingFactoryBean">
+        <property name="targetObject" ref="configurationService"/>
+        <property name="targetMethod" value="setLocalOverride"/>
+        <property name="arguments"><list><value>tds.enableCapi</value><value>false</value></list></property>
+    </bean>
+    <bean id="cancelledTripService" class="org.onebusaway.nyc.transit_data_federation.impl.queue.CancelledTripHttpListenerTask" depends-on="tdsEnableCapi">
     </bean>
 
     <bean id="unassignedVehicleService" class="org.onebusaway.nyc.vehicle_tracking.impl.unassigned.${unassigned.vehicle.service}" />
@@ -86,22 +92,22 @@
 	     (the dummy listener ignores these; the HTTP /update-vehicle-location.do path is unaffected). -->
 	<bean id="ieInQHost" class="org.springframework.beans.factory.config.MethodInvokingFactoryBean">
 		<property name="targetObject" ref="configurationService"/>
-		<property name="targetMethod" value="updateConfigurationMap"/>
+		<property name="targetMethod" value="setLocalOverride"/>
 		<property name="arguments"><list><value>inference-engine.inputQueueHost</value><value>localhost</value></list></property>
 	</bean>
 	<bean id="ieInQPort" class="org.springframework.beans.factory.config.MethodInvokingFactoryBean">
 		<property name="targetObject" ref="configurationService"/>
-		<property name="targetMethod" value="updateConfigurationMap"/>
+		<property name="targetMethod" value="setLocalOverride"/>
 		<property name="arguments"><list><value>inference-engine.inputQueuePort</value><value>5563</value></list></property>
 	</bean>
 	<bean id="ieInQName" class="org.springframework.beans.factory.config.MethodInvokingFactoryBean">
 		<property name="targetObject" ref="configurationService"/>
-		<property name="targetMethod" value="updateConfigurationMap"/>
+		<property name="targetMethod" value="setLocalOverride"/>
 		<property name="arguments"><list><value>inference-engine.inputQueueName</value><value>bustech</value></list></property>
 	</bean>
 	<bean id="ieAcceptAll" class="org.springframework.beans.factory.config.MethodInvokingFactoryBean">
 		<property name="targetObject" ref="configurationService"/>
-		<property name="targetMethod" value="updateConfigurationMap"/>
+		<property name="targetMethod" value="setLocalOverride"/>
 		<property name="arguments"><list><value>inference-engine.acceptAllVehicles</value><value>true</value></list></property>
 	</bean>
 
@@ -110,42 +116,42 @@
 	     Selected by -Die.listener=RabbitMqInputQueueListenerTask (the ${ie.listener} above). -->
 	<bean id="ieRmqAddr" class="org.springframework.beans.factory.config.MethodInvokingFactoryBean">
 		<property name="targetObject" ref="configurationService"/>
-		<property name="targetMethod" value="updateConfigurationMap"/>
+		<property name="targetMethod" value="setLocalOverride"/>
 		<property name="arguments"><list><value>inference-engine.rabbitmq.addresses</value><value>${oba.rmq.addresses}</value></list></property>
 	</bean>
 	<bean id="ieRmqUser" class="org.springframework.beans.factory.config.MethodInvokingFactoryBean">
 		<property name="targetObject" ref="configurationService"/>
-		<property name="targetMethod" value="updateConfigurationMap"/>
+		<property name="targetMethod" value="setLocalOverride"/>
 		<property name="arguments"><list><value>inference-engine.rabbitmq.username</value><value>${oba.rmq.username}</value></list></property>
 	</bean>
 	<bean id="ieRmqPass" class="org.springframework.beans.factory.config.MethodInvokingFactoryBean">
 		<property name="targetObject" ref="configurationService"/>
-		<property name="targetMethod" value="updateConfigurationMap"/>
+		<property name="targetMethod" value="setLocalOverride"/>
 		<property name="arguments"><list><value>inference-engine.rabbitmq.password</value><value>${oba.rmq.password}</value></list></property>
 	</bean>
 	<bean id="ieRmqStream" class="org.springframework.beans.factory.config.MethodInvokingFactoryBean">
 		<property name="targetObject" ref="configurationService"/>
-		<property name="targetMethod" value="updateConfigurationMap"/>
+		<property name="targetMethod" value="setLocalOverride"/>
 		<property name="arguments"><list><value>inference-engine.rabbitmq.streamName</value><value>${oba.rmq.streamName}</value></list></property>
 	</bean>
 	<bean id="ieRmqVhost" class="org.springframework.beans.factory.config.MethodInvokingFactoryBean">
 		<property name="targetObject" ref="configurationService"/>
-		<property name="targetMethod" value="updateConfigurationMap"/>
+		<property name="targetMethod" value="setLocalOverride"/>
 		<property name="arguments"><list><value>inference-engine.rabbitmq.virtualHost</value><value>${oba.rmq.virtualHost}</value></list></property>
 	</bean>
 	<bean id="ieRmqSsl" class="org.springframework.beans.factory.config.MethodInvokingFactoryBean">
 		<property name="targetObject" ref="configurationService"/>
-		<property name="targetMethod" value="updateConfigurationMap"/>
+		<property name="targetMethod" value="setLocalOverride"/>
 		<property name="arguments"><list><value>inference-engine.rabbitmq.ssl</value><value>${oba.rmq.ssl}</value></list></property>
 	</bean>
 	<bean id="ieRmqOffset" class="org.springframework.beans.factory.config.MethodInvokingFactoryBean">
 		<property name="targetObject" ref="configurationService"/>
-		<property name="targetMethod" value="updateConfigurationMap"/>
+		<property name="targetMethod" value="setLocalOverride"/>
 		<property name="arguments"><list><value>inference-engine.rabbitmq.offset</value><value>${oba.rmq.offset}</value></list></property>
 	</bean>
 	<bean id="ieRmqPrefetch" class="org.springframework.beans.factory.config.MethodInvokingFactoryBean">
 		<property name="targetObject" ref="configurationService"/>
-		<property name="targetMethod" value="updateConfigurationMap"/>
+		<property name="targetMethod" value="setLocalOverride"/>
 		<property name="arguments"><list><value>inference-engine.rabbitmq.prefetch</value><value>${oba.rmq.prefetch}</value></list></property>
 	</bean>
 
@@ -162,17 +168,17 @@
 	     OutputQueueSenderServiceImpl connects to the predictions engine on localhost:5566 / inference_queue -->
 	<bean id="ieOutQHost" class="org.springframework.beans.factory.config.MethodInvokingFactoryBean">
 		<property name="targetObject" ref="configurationService"/>
-		<property name="targetMethod" value="updateConfigurationMap"/>
+		<property name="targetMethod" value="setLocalOverride"/>
 		<property name="arguments"><list><value>inference-engine.outputQueueHost</value><value>localhost</value></list></property>
 	</bean>
 	<bean id="ieOutQPort" class="org.springframework.beans.factory.config.MethodInvokingFactoryBean">
 		<property name="targetObject" ref="configurationService"/>
-		<property name="targetMethod" value="updateConfigurationMap"/>
+		<property name="targetMethod" value="setLocalOverride"/>
 		<property name="arguments"><list><value>inference-engine.outputQueuePort</value><value>5566</value></list></property>
 	</bean>
 	<bean id="ieOutQName" class="org.springframework.beans.factory.config.MethodInvokingFactoryBean">
 		<property name="targetObject" ref="configurationService"/>
-		<property name="targetMethod" value="updateConfigurationMap"/>
+		<property name="targetMethod" value="setLocalOverride"/>
 		<property name="arguments"><list><value>inference-engine.outputQueueName</value><value>inference_queue</value></list></property>
 	</bean>
   	<bean id="inferenceOutputQueue" class="org.onebusaway.nyc.vehicle_tracking.impl.queue.${ie.output.queue}" depends-on="ieOutQHost,ieOutQPort,ieOutQName">
@@ -188,22 +194,22 @@
 	     -DtimePredictions.status=ENABLED. countInterval=1 makes each consumed message log (proof of receipt). -->
 	<bean id="tdsTimeQHost" class="org.springframework.beans.factory.config.MethodInvokingFactoryBean">
 		<property name="targetObject" ref="configurationService"/>
-		<property name="targetMethod" value="updateConfigurationMap"/>
+		<property name="targetMethod" value="setLocalOverride"/>
 		<property name="arguments"><list><value>tds.timePredictionQueueHost</value><value>localhost</value></list></property>
 	</bean>
 	<bean id="tdsTimeQPort" class="org.springframework.beans.factory.config.MethodInvokingFactoryBean">
 		<property name="targetObject" ref="configurationService"/>
-		<property name="targetMethod" value="updateConfigurationMap"/>
+		<property name="targetMethod" value="setLocalOverride"/>
 		<property name="arguments"><list><value>tds.timePredictionQueueOutputPort</value><value>5568</value></list></property>
 	</bean>
 	<bean id="tdsTimeQName" class="org.springframework.beans.factory.config.MethodInvokingFactoryBean">
 		<property name="targetObject" ref="configurationService"/>
-		<property name="targetMethod" value="updateConfigurationMap"/>
+		<property name="targetMethod" value="setLocalOverride"/>
 		<property name="arguments"><list><value>tds.timePredictionQueueName</value><value>time</value></list></property>
 	</bean>
 	<bean id="tdsUseTimePredictions" class="org.springframework.beans.factory.config.MethodInvokingFactoryBean">
 		<property name="targetObject" ref="configurationService"/>
-		<property name="targetMethod" value="updateConfigurationMap"/>
+		<property name="targetMethod" value="setLocalOverride"/>
 		<property name="arguments"><list><value>display.useTimePredictions</value><value>true</value></list></property>
 	</bean>
 	<bean id="timeInputQueue" class="org.onebusaway.nyc.transit_data_federation.impl.predictions.QueuePredictionIntegrationServiceImpl" depends-on="tdsTimeQHost,tdsTimeQPort,tdsTimeQName,tdsUseTimePredictions">

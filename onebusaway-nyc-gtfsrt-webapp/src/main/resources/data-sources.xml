@@ -52,41 +52,67 @@
 
     <!-- production (EC2 single-host): seed the TDS queue endpoints so inferenceInputQueue SUB-connects to the
          SimpleBroker fan-out (localhost:5567 / inference_queue) and timeInputQueue SUB-connects to the predictions
-         GTFS-RT publisher (localhost:5568 / time). No TDM; literal values for this single-host deploy. -->
+         GTFS-RT publisher (localhost:5568 / time). These values override the TDM configuration. -->
     <bean id="tdsInQHost" class="org.springframework.beans.factory.config.MethodInvokingFactoryBean">
         <property name="targetObject" ref="configurationService"/>
-        <property name="targetMethod" value="updateConfigurationMap"/>
+        <property name="targetMethod" value="setLocalOverride"/>
         <property name="arguments"><list><value>tds.inputQueueHost</value><value>localhost</value></list></property>
     </bean>
     <bean id="tdsInQPort" class="org.springframework.beans.factory.config.MethodInvokingFactoryBean">
         <property name="targetObject" ref="configurationService"/>
-        <property name="targetMethod" value="updateConfigurationMap"/>
+        <property name="targetMethod" value="setLocalOverride"/>
         <property name="arguments"><list><value>tds.inputQueuePort</value><value>5567</value></list></property>
     </bean>
     <bean id="tdsInQName" class="org.springframework.beans.factory.config.MethodInvokingFactoryBean">
         <property name="targetObject" ref="configurationService"/>
-        <property name="targetMethod" value="updateConfigurationMap"/>
+        <property name="targetMethod" value="setLocalOverride"/>
         <property name="arguments"><list><value>tds.inputQueueName</value><value>inference_queue</value></list></property>
     </bean>
     <bean id="tdsTimeQHost" class="org.springframework.beans.factory.config.MethodInvokingFactoryBean">
         <property name="targetObject" ref="configurationService"/>
-        <property name="targetMethod" value="updateConfigurationMap"/>
+        <property name="targetMethod" value="setLocalOverride"/>
         <property name="arguments"><list><value>tds.timePredictionQueueHost</value><value>localhost</value></list></property>
     </bean>
     <bean id="tdsTimeQPort" class="org.springframework.beans.factory.config.MethodInvokingFactoryBean">
         <property name="targetObject" ref="configurationService"/>
-        <property name="targetMethod" value="updateConfigurationMap"/>
+        <property name="targetMethod" value="setLocalOverride"/>
         <property name="arguments"><list><value>tds.timePredictionQueueOutputPort</value><value>5568</value></list></property>
     </bean>
     <bean id="tdsTimeQName" class="org.springframework.beans.factory.config.MethodInvokingFactoryBean">
         <property name="targetObject" ref="configurationService"/>
-        <property name="targetMethod" value="updateConfigurationMap"/>
+        <property name="targetMethod" value="setLocalOverride"/>
         <property name="arguments"><list><value>tds.timePredictionQueueName</value><value>time</value></list></property>
     </bean>
     <bean id="tdsUseTimePredictions" class="org.springframework.beans.factory.config.MethodInvokingFactoryBean">
         <property name="targetObject" ref="configurationService"/>
-        <property name="targetMethod" value="updateConfigurationMap"/>
+        <property name="targetMethod" value="setLocalOverride"/>
         <property name="arguments"><list><value>display.useTimePredictions</value><value>true</value></list></property>
+    </bean>
+
+    <!-- CAPI is disabled, as it is when the TDM is not used. -->
+    <bean id="tdsEnableCapi" class="org.springframework.beans.factory.config.MethodInvokingFactoryBean">
+        <property name="targetObject" ref="configurationService"/>
+        <property name="targetMethod" value="setLocalOverride"/>
+        <property name="arguments"><list><value>tds.enableCapi</value><value>false</value></list></property>
+    </bean>
+    <!-- The TDM configuration sets these URLs to tdm.prod.obanyc.com, which rejects requests from our instances.
+         Send the requests through tdm.host (our TDM proxy) instead. -->
+    <bean id="tdsStrollerUrl" class="org.springframework.beans.factory.config.MethodInvokingFactoryBean">
+        <property name="targetObject" ref="configurationService"/>
+        <property name="targetMethod" value="setLocalOverride"/>
+        <property name="arguments"><list><value>tds.strollerVehiclesUrl</value><value>http://${tdm.host}:${tdm.port}${tdm.url}stroller/set</value></list></property>
+    </bean>
+    <bean id="tdsApcUrl" class="org.springframework.beans.factory.config.MethodInvokingFactoryBean">
+        <property name="targetObject" ref="configurationService"/>
+        <property name="targetMethod" value="setLocalOverride"/>
+        <property name="arguments"><list><value>tds.apcRawCountUrl</value><value>http://${tdm.host}:${tdm.port}${tdm.url}apc/list/all</value></list></property>
+    </bean>
+    <!-- Passenger counts come from the URL above. The TDM configuration also sets CamSys's prod APC queue, which we
+         don't use, so point it at a local port with no publisher. -->
+    <bean id="tdsApcQHost" class="org.springframework.beans.factory.config.MethodInvokingFactoryBean">
+        <property name="targetObject" ref="configurationService"/>
+        <property name="targetMethod" value="setLocalOverride"/>
+        <property name="arguments"><list><value>tds.apcQueueHost</value><value>localhost</value></list></property>
     </bean>
 
     <!-- Input Queue Configuration -->
@@ -106,12 +132,13 @@
     </bean>
     
     <!-- APC Queue Configuration -->
-    <bean id="apcInputQueue" class="org.onebusaway.nyc.transit_data_federation.impl.nyc.ApcIntegrationServiceImpl">
+    <bean id="apcInputQueue" class="org.onebusaway.nyc.transit_data_federation.impl.nyc.ApcIntegrationServiceImpl"
+          depends-on="tdsApcUrl,tdsApcQHost">
         <property name="status" value="ENABLED"/>
     </bean>
 
-    <!--  Cancelled Trip Configuration -->
-    <bean id="cancelledTripService" class="org.onebusaway.nyc.transit_data_federation.impl.queue.CancelledTripHttpListenerTask">
+    <!-- Cancelled Trip Configuration -->
+    <bean id="cancelledTripService" class="org.onebusaway.nyc.transit_data_federation.impl.queue.CancelledTripHttpListenerTask" depends-on="tdsEnableCapi">
     </bean>
 
 
@@ -158,7 +185,7 @@
     <context:component-scan base-package="org.onebusaway.transit_data_federation.bundle.tasks.transit_graph"/>
 
     <!-- Stroller Vehicle Configuration -->
-    <bean id="strollerVehicleListener" class="org.onebusaway.nyc.transit_data_federation.impl.queue.StrollerVehicleHttpListenerTask">
+    <bean id="strollerVehicleListener" class="org.onebusaway.nyc.transit_data_federation.impl.queue.StrollerVehicleHttpListenerTask" depends-on="tdsStrollerUrl">
     </bean>
 
 </beans>

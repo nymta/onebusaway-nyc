@@ -18,6 +18,10 @@ No secrets here — RabbitMQ and S3 credentials come from SSM Parameter Store at
 | `oba-nyc-filtered.sh` | `i-0d78f39b83d961f5c` | `nyct.bustech.gps-filtered` | **off** (pre-filtered upstream) | `v3-filtered/` |
 | `oba-nyc-fused-gps.sh` | `i-0a45277b7b11ea8be` | `nyct.bus.fused-gps` | 10 m / 7 s / 30 s (explicit) | `v4-fused-gps/` |
 
+| Switch | Effect |
+|---|---|
+| `OBA_TDM_HOST` | Hostname of the TDM. All three apps read their configuration and bundles from it, and inference also reads crew assignments. Bundles are downloaded to `/data/oba/bundles/<app>`. Prediction weights are read from the TDM instead of SSM. If unset: the bundle in `/data/oba-bundle`, crew assignments from S3, weights from SSM |
+
 ## Check an instance against its tracked config
 
 Compare the `export` lines only — comment drift should not raise an alarm:

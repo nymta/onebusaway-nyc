@@ -3,12 +3,22 @@ set -euo pipefail
 source /opt/oba/env-common.sh
 export MAVEN_OPTS="-Xmx30g"
 cd "$MAIN/onebusaway-nyc-vehicle-tracking-webapp"
+# If OBA_TDM_HOST is set, crew assignments and configuration are read from the TDM. Values set with setLocalOverride in
+# data-sources.xml override the TDM configuration.
+# Pull-outs also require the TDM, because it provides their S3 path and enabled flag (tdm.vehiclePipo*).
+if [ -n "${OBA_TDM_HOST:-}" ]; then
+  CREW_CLASS=org.onebusaway.nyc.transit_data_federation.impl.tdm.OperatorAssignmentServiceImpl
+  PIPO_CLASS=VehiclePulloutServiceImpl
+else
+  CREW_CLASS=org.onebusaway.nyc.vehicle_tracking.impl.crew.S3UtsOperatorAssignmentServiceImpl
+  PIPO_CLASS=DummyVehiclePulloutService
+fi
+BUNDLE_OPTS=$(bundle_opts inference)
 exec mvn -B -P local-ie-testing -DskipTests -Dlicense.skip=true \
   -Die.listener=RabbitMqInputQueueListenerTask \
   -Die.output.queue=OutputQueueSenderServiceImpl \
   -DtimePredictions.status=ENABLED \
-  -Dorg.onebusaway.nyc.tdm.bundle.batchmode=true \
-  -Dbundle.location="$BUNDLE" \
+  $BUNDLE_OPTS -Dtdm.port=80 -Dtdm.url=/api/ \
   -Djetty.http.port=8081 \
   -Doba.deadband.enabled="${OBA_DEADBAND_ENABLED:-true}" -Doba.deadband.minMeters="${OBA_DEADBAND_MIN_METERS:-10}" -Doba.deadband.minIntervalSec="${OBA_DEADBAND_MIN_INTERVAL_SEC:-7}" -Doba.deadband.maxAgeSec="${OBA_DEADBAND_MAX_AGE_SEC:-30}" \
   -Doba.shed.maxAgeSec=50 \
@@ -20,7 +30,10 @@ exec mvn -B -P local-ie-testing -DskipTests -Dlicense.skip=true \
   -Doba.rmq.ssl="$(gp /oba/rabbitmq/ssl)" \
   -Doba.rmq.offset="$(gp /oba/rabbitmq/offset)" \
   -Doba.rmq.prefetch="$(gp /oba/rabbitmq/prefetch)" \
-  -Doba.crew.service.class=org.onebusaway.nyc.vehicle_tracking.impl.crew.S3UtsOperatorAssignmentServiceImpl \
+  -Doba.crew.service.class="$CREW_CLASS" \
   -Doba.crew.s3.accessKey="$(gp /oba/uts/s3/accessKey)" \
   -Doba.crew.s3.secretKey="$(gp /oba/uts/s3/secretKey)" \
+  -Dvehicle.pipo.service="$PIPO_CLASS" \
+  -DYardTrek.pipoAccessKey="$(gp /oba/uts/s3/accessKey)" \
+  -DYardTrek.pipoSecretKey="$(gp /oba/uts/s3/secretKey)" \
   "$JETTY"

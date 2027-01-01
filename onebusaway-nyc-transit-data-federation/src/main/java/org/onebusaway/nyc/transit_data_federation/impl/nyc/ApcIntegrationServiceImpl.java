@@ -96,6 +96,9 @@ public class ApcIntegrationServiceImpl extends ApcQueueListenerTask {
     @PostConstruct
     public void setup() {
         super.setup();
+        if (!useApcIfAvailable()) {
+            return;
+        }
         if (!getRawCountsViaWebService()) {
             _log.error("url not configured, Raw Count polling via webservice disabled.");
             return;
